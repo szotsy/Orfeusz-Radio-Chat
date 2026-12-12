@@ -11,7 +11,7 @@ Copyright 2022 Ahmet Inan <inan@aicodix.de>
 
 namespace DSP { using std::abs; using std::min; using std::cos; using std::sin; }
 
-#include "schmidl_cox.hh"
+#include "frequency_sync.hh"
 #include "bip_buffer.hh"
 #include "theil_sen.hh"
 #include "xorshift.hh"
@@ -87,7 +87,7 @@ class Decoder : public DecoderInterface {
 	static const int search_position = extended_length;
 	DSP::FastFourierTransform<symbol_length, cmplx, -1> fwd;
 	DSP::FastFourierTransform<stft_length, cmplx, -1> stft;
-	SchmidlCox<float, cmplx, search_position, symbol_length / 2, guard_length> correlator;
+	FrequencySync<float, cmplx, search_position, symbol_length / 2, guard_length> sync;
 	DSP::BlockDC<float, float> block_dc;
 	DSP::Hilbert<cmplx, filter_length> hilbert;
 	DSP::BipBuffer<cmplx, buffer_length> buffer;
@@ -178,7 +178,7 @@ class Decoder : public DecoderInterface {
 		return cons;
 	}
 
-	const cmplx *corSeq() {
+	const cmplx *syncSeq() {
 		CODE::MLS seq(cor_seq_poly);
 		for (int i = 0; i < symbol_length / 2; ++i)
 			freq[i] = 0;
@@ -302,7 +302,7 @@ class Decoder : public DecoderInterface {
 	}
 
 public:
-	Decoder() : correlator(corSeq()), crc(0xA8F4), lowpass(1, symbol_length), window(&hann, &lowpass) {
+	Decoder() : sync(syncSeq()), crc(0xA8F4), lowpass(1, symbol_length), window(&hann, &lowpass) {
 		CODE::BoseChaudhuriHocquenghemGenerator<255, 71>::matrix(generator, true, {
 			0b100011101, 0b101110111, 0b111110011, 0b101101001,
 			0b110111101, 0b111100111, 0b100101011, 0b111010111,
@@ -355,9 +355,9 @@ public:
 	bool feed(const int16_t *audio_buffer, int sample_count, int channel_select) final {
 		assert(sample_count <= extended_length);
 		for (int i = 0; i < sample_count; ++i) {
-			if (correlator(buffer(convert(audio_buffer, channel_select, i)))) {
-				stored_cfo_rad = correlator.cfo_rad;
-				stored_position = correlator.symbol_pos + accumulated;
+			if (sync(buffer(convert(audio_buffer, channel_select, i)))) {
+				stored_cfo_rad = sync.cfo_rad;
+				stored_position = sync.symbol_pos + accumulated;
 				stored_check = true;
 			}
 			if (++accumulated == extended_length)
