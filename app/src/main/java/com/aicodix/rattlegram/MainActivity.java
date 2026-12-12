@@ -313,13 +313,21 @@ public class MainActivity extends AppCompatActivity {
 
 		@Override
 		public void onPeriodicNotification(AudioRecord source) {
-			source.read(recordBuffer, 0, recordBuffer.length);
-			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
-				updateReceiveLevel(recordBuffer);
+			int channels = recordChannel == 0 ? 1 : 2;
+			int samplesRead = source.read(recordBuffer, 0, recordBuffer.length);
+			// AudioRecord.read() returns the number of 16-bit samples actually read,
+			// not the requested frame count. Never feed stale buffer contents to the modem.
+			if (samplesRead <= 0)
+				return;
+			int framesRead = samplesRead / channels;
+			if (framesRead <= 0)
+				return;
+			if (!feedDecoder(recordBuffer, framesRead, recordChannel)) {
+				updateReceiveLevel(recordBuffer, samplesRead);
 				return;
 			}
 			int status = processDecoder();
-			updateReceiveLevel(recordBuffer);
+			updateReceiveLevel(recordBuffer, samplesRead);
 			final int STATUS_OKAY = 0;
 			final int STATUS_FAIL = 1;
 			final int STATUS_SYNC = 2;
@@ -374,11 +382,12 @@ public class MainActivity extends AppCompatActivity {
 		}
 	};
 
-	private void updateReceiveLevel(short[] samples) {
-		if (samples == null || samples.length == 0) return;
+	private void updateReceiveLevel(short[] samples, int sampleCount) {
+		if (samples == null || sampleCount <= 0) return;
 		int peak = 0;
-		for (short sample : samples) {
-			int amplitude = Math.abs((int) sample);
+		int count = Math.min(samples.length, sampleCount);
+		for (int i = 0; i < count; ++i) {
+			int amplitude = Math.abs((int) samples[i]);
 			if (amplitude > peak) peak = amplitude;
 		}
 		float level = peak / 32768f;
