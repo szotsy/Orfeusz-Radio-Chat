@@ -76,7 +76,8 @@ jobs:
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then TAG="v1.0.4"; else TAG="$GITHUB_REF_NAME"; fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -125,5 +126,8 @@ jobs:
           test -n "$SOURCE_APK"
           APK="Orfeusz Radio Chat ${VERSION}.apk"
           cp "$SOURCE_APK" "$APK"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$SOURCE_COMMIT" --title "Orfeusz Radio Chat 1.0.4" --notes "Orfeusz Radio Chat 1.0.4. Built from the verified debug build #179 (commit $SOURCE_COMMIT)."
+          fi
           gh release upload "$TAG" "$APK" --clobber
           echo "Uploaded $APK from tested source $SOURCE_COMMIT, debug run $DEBUG_RUN_ID"
