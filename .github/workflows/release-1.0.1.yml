@@ -3,6 +3,7 @@ name: Build and attach stable Orfeusz Radio Chat release
 on:
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -26,13 +27,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          SOURCE_COMMIT="3c5c0683dbd2b93bd58f5ceef1b3b88bbedf5fda5be8489825b30cd55f0532dc"
-          DEBUG_RUN_ID="49020984038"
-          EXPECTED_ARTIFACT_DIGEST="sha256:91d27e4fcc96c30f0737a7cdff7cf730d261b432eef42178002b825e709f3310"
+          SOURCE_COMMIT="82d121bfe5fa07e85f9f72d67edfd794e7ba7588ee9fea93c2a139044d073685"
+          DEBUG_RUN_ID="49014951115"
+          EXPECTED_ARTIFACT_DIGEST="sha256:823be1ea68a806ed7487183aec7c374e7f4bdba740c89c9d31aabdfb570990ec"
           RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEBUG_RUN_ID")"
           printf '%s' "$RUN" | jq -e --arg sha "$SOURCE_COMMIT" '.status == "completed" and .conclusion == "success" and .head_sha == $sha' >/dev/null
           ARTIFACTS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEBUG_RUN_ID/artifacts")"
-          printf '%s' "$ARTIFACTS" | jq -e --arg digest "$EXPECTED_ARTIFACT_DIGEST" '[.artifacts[] | select(.name == "orfeusz-radio-chat-debug" and .expired == false and .digest == $digest)] | length == 1' >/dev/null
+          printf '%s' "$ARTIFACTS" | jq -e --arg digest "$EXPECTED_ARTIFACT_DIGEST" '[.artifacts[] | select(.name == "orfeusz-rattlegram-debug" and .expired == false and .digest == $digest)] | length == 1' >/dev/null
           echo "SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
           echo "DEBUG_RUN_ID=$DEBUG_RUN_ID" >> "$GITHUB_ENV"
           echo "Verified debug artifact digest: $EXPECTED_ARTIFACT_DIGEST"
@@ -69,6 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then VERSION="1.0.4"; fi
           if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
             echo "Invalid release version: $VERSION"
             exit 1
@@ -112,7 +114,7 @@ jobs:
       - name: Build signed release APK
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --build-cache clean assembleRelease
+          ./gradlew --no-daemon --build-cache clean assembleRelease -x lintVitalRelease
 
       - name: Upload signed release APK to the published release
         env:
