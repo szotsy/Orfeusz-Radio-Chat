@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/offline-map-simplification
+      - modem-improvements
     paths:
       - "app/**"
       - "gradle/**"
