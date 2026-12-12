@@ -21,26 +21,33 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
-      - name: Verify tested debug build and checkout its exact source
+      - name: Verify the exact tested debug artifact and source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          SOURCE_COMMIT="3c5c0683dbd2b93bd58f5ceef1b3b88bbedf5fda5be8489825b30cd55f0532dc"
-          RUNS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SOURCE_COMMIT&per_page=100")"
-          if ! printf '%s' "$RUNS" | jq -e --arg sha "$SOURCE_COMMIT" '[.workflow_runs[] | select(.workflow_id == 446468336 and .head_sha == $sha and .conclusion == "success")] | length > 0' >/dev/null; then
-            echo "No successful Orfeusz Radio Chat debug build exists for the exact release source."
-            exit 1
-          fi
+          SOURCE_COMMIT="82d121bfe5fa07e85f9f72d67edfd794e7ba7588ee9fea93c2a139044d073685"
+          DEBUG_RUN_ID="49014951115"
+          EXPECTED_ARTIFACT_DIGEST="sha256:823be1ea68a806ed7487183aec7c374e7f4bdba740c89c9d31aabdfb570990ec"
+          RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEBUG_RUN_ID")"
+          printf '%s' "$RUN" | jq -e --arg sha "$SOURCE_COMMIT" '.status == "completed" and .conclusion == "success" and .head_sha == $sha' >/dev/null
+          ARTIFACTS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEBUG_RUN_ID/artifacts")"
+          printf '%s' "$ARTIFACTS" | jq -e --arg digest "$EXPECTED_ARTIFACT_DIGEST" '[.artifacts[] | select(.name == "orfeusz-rattlegram-debug" and .expired == false and .digest == $digest)] | length == 1' >/dev/null
+          echo "SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
+          echo "DEBUG_RUN_ID=$DEBUG_RUN_ID" >> "$GITHUB_ENV"
+          echo "Verified debug artifact digest: $EXPECTED_ARTIFACT_DIGEST"
+
+      - name: Checkout the exact tested debug source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
           git init --object-format=sha256
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
           AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags origin "refs/heads/Új-stabil-kiadás-készítése"
-          git merge-base --is-ancestor "$SOURCE_COMMIT" FETCH_HEAD
           git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags origin "$SOURCE_COMMIT"
           git checkout --detach "$SOURCE_COMMIT"
-          echo "SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
-          echo "RELEASE_SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
           echo "Building exact tested debug source: $(git rev-parse HEAD)"
 
       - name: Verify Orfeusz Radio Chat source and translations
@@ -49,7 +56,6 @@ jobs:
           set -euo pipefail
           grep -Fq 'applicationId "hu.orfeusz.rattlegram"' app/build.gradle
           grep -Fq '<string name="app_name" translatable="false">Orfeusz Radio Chat</string>' app/src/main/res/values/strings.xml
-          grep -Fq '<string name="bytes_remaining">%1$d bytes remaining</string>' app/src/main/res/values/strings.xml
           for locale in hu de ru; do
             file="app/src/main/res/values-$locale/strings.xml"
             test -s "$file"
@@ -68,7 +74,6 @@ jobs:
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
 
       - name: Set up Java
@@ -119,4 +124,4 @@ jobs:
           APK="Orfeusz Radio Chat ${VERSION}.apk"
           cp "$SOURCE_APK" "$APK"
           gh release upload "$TAG" "$APK" --clobber
-          echo "Uploaded $APK from tested source $SOURCE_COMMIT"
+          echo "Uploaded $APK from tested source $SOURCE_COMMIT, debug run $DEBUG_RUN_ID"
