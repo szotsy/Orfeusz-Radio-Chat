@@ -1,8 +1,8 @@
-# Orfeusz Rattlegram
+# Orfeusz Radio Chat
 
 **Rádiós szöveges üzenetküldés és GPS-pozíció-megosztás Androidra.**
 
-Az Orfeusz Rattlegram (OR) az eredeti [Rattlegram](https://github.com/aicodix/rattlegram) hangmodemre épülő, önálló Android-alkalmazás. A cél, hogy a hagyományos Rattlegram szöveges rádiós adatátvitelét praktikus rádiós kezelőfelülettel, háttérvétellel és helyzetmegosztással egészítse ki.
+Az Orfeusz Radio Chat (OR) az eredeti [Rattlegram](https://github.com/aicodix/rattlegram) hangmodemre épülő, önálló Android-alkalmazás. A cél, hogy a hagyományos Rattlegram szöveges rádiós adatátvitelét praktikus rádiós kezelőfelülettel, háttérvétellel és helyzetmegosztással egészítse ki.
 
 > **Állapot:** az `1.0.0` debug build elkészült a fejlesztési ágon; a `main` ág és a kiadási címke változatlan.
 
@@ -22,7 +22,7 @@ Az Orfeusz Rattlegram (OR) az eredeti [Rattlegram](https://github.com/aicodix/ra
 
 ## Mit ad hozzá az eredeti Rattlegramhoz?
 
-Az eredeti Rattlegram biztosítja a hangfrekvenciás modemes átvitelt. Az Orfeusz erre építve az alábbi alkalmazásszintű funkciókat adja hozzá:
+Az eredeti Rattlegram biztosítja a hangfrekvenciás modemes átvitelt. Az Orfeusz Radio Chat erre építve az alábbi alkalmazásszintű funkciókat adja hozzá:
 
 - **Háttérben történő vétel:** előtérben futó Android-szolgáltatás tartja aktívan a vételt akkor is, amikor az alkalmazás nincs a képernyőn. A működéshez állandó Android-értesítés és mikrofonengedély szükséges; a készülék energiatakarékossági beállításai befolyásolhatják.
 - **Üzenetnapló:** a vett és elküldött üzenetek, a feladó hívójele és az időpont áttekinthető, buborékos felületen jelenik meg.
@@ -35,7 +35,7 @@ Az eredeti Rattlegram biztosítja a hangfrekvenciás modemes átvitelt. Az Orfeu
 - **Állomáskezelés:** a vett állomások külön jelölést kapnak; kiválasztható, melyik állomás távolságát és kapcsolatát szeretnéd követni.
 - **Rugalmas hangbeállítások:** bemeneti hangforrás, vételi és adási csatorna, mintavételi frekvencia, vivőfrekvencia és adási mód beállítása.
 - **Vételi szintjelző:** vizuális visszajelzés a beérkező hang jelszintjéről.
-- **Rezgéses értesítés:** a beérkező üzenetekhez állítható rezgésjelzés.
+- **Rezgéses értesítés és hang:** a beérkező üzenetekhez állítható rezgésjelzés.
 - **Többnyelvű felület:** magyar, angol, német és orosz nyelvi erőforrások.
 
 ## Orfeusz és az eredeti Rattlegram
@@ -90,7 +90,7 @@ A GitHub Actions munkafolyamat automatikusan készít debug buildet. A kiadási 
 
 ## Eredeti projekt és licenc
 
-Az Orfeusz Rattlegram az [Ahmet Inan által készített Rattlegram](https://github.com/aicodix/rattlegram) Android/C++ forrására épül.
+Az Orfeusz Radio Chat az [Ahmet Inan által készített Rattlegram](https://github.com/aicodix/rattlegram) Android/C++ forrására épül.
 
 - Eredeti projekt: [aicodix/rattlegram](https://github.com/aicodix/rattlegram)
 - Beemelt upstream verzió: **1.19**
