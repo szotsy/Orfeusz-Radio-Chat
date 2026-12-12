@@ -1,4 +1,4 @@
-name: Sign and attach stable Orfeusz Rattlegram release
+name: Build and attach stable Orfeusz Radio Chat release
 
 on:
   release:
@@ -8,7 +8,7 @@ on:
       version:
         description: "Release version (without v)"
         required: true
-        default: "1.0.2"
+        default: "1.0.4"
         type: string
 
 permissions:
@@ -16,6 +16,7 @@ permissions:
 
 jobs:
   build-and-sign:
+    # Sign normal releases and pre-releases; skip Alpha releases (by tag or release title).
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !contains(github.event.release.tag_name, 'alpha') && !contains(github.event.release.name, 'alpha')) }}
     runs-on: ubuntu-latest
     env:
@@ -24,7 +25,16 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
-      - name: Checkout released source (SHA-256 repository)
+      - name: Enforce stable source branch
+        run: |
+          set -euo pipefail
+          STABLE_BRANCH="Új-stabil-kiadás-készítése"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_REF_NAME" != "$STABLE_BRANCH" ]; then
+            echo "Stable releases must be dispatched from $STABLE_BRANCH (selected: $GITHUB_REF_NAME)."
+            exit 1
+          fi
+
+      - name: Checkout Orfeusz Radio Chat stable source (SHA-256 repository)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -32,8 +42,25 @@ jobs:
           git init --object-format=sha256
           git remote add origin https://github.com/${GITHUB_REPOSITORY}.git
           AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags origin "$GITHUB_REF"
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags origin "refs/heads/Új-stabil-kiadás-készítése"
           git checkout --detach FETCH_HEAD
+          echo "Building stable branch commit: $(git rev-parse HEAD)"
+
+      - name: Verify Orfeusz Radio Chat source and translations
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq 'applicationId "hu.orfeusz.rattlegram"' app/build.gradle
+          grep -Fq '<string name="app_name" translatable="false">Orfeusz Radio Chat</string>' app/src/main/res/values/strings.xml
+          grep -Fq '<string name="bytes_remaining">%1$d bytes remaining</string>' app/src/main/res/values/strings.xml
+          for locale in hu de ru; do
+            file="app/src/main/res/values-$locale/strings.xml"
+            test -s "$file"
+            grep -Fq 'name="resend_hint"' "$file"
+            grep -Fq 'name="check_updates"' "$file"
+            grep -Fq 'name="update_install"' "$file"
+          done
+          echo "Verified package, app label, and HU/DE/RU release translations."
 
       - name: Set release version
         env:
@@ -89,7 +116,7 @@ jobs:
       - name: Build signed release APK
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon clean assembleRelease
+          ./gradlew --no-daemon --build-cache clean assembleRelease
 
       - name: Upload signed release APK
         env:
@@ -98,7 +125,7 @@ jobs:
           set -euo pipefail
           SOURCE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$SOURCE_APK"
-          APK="Orfeusz Rattlegram ${VERSION}.apk"
+          APK="Orfeusz Radio Chat ${VERSION}.apk"
           cp "$SOURCE_APK" "$APK"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
@@ -108,7 +135,7 @@ jobs:
           else
             NOTES="docs/RELEASE_NOTES_${VERSION}.md"
             if [ -f "$NOTES" ]; then
-              gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Orfeusz Rattlegram ${VERSION}" --notes-file "$NOTES"
+              gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Orfeusz Radio Chat ${VERSION}" --notes-file "$NOTES"
             else
               gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Orfeusz Rattlegram ${VERSION}" --generate-notes
             fi
