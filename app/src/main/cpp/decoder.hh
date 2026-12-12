@@ -61,7 +61,7 @@ template<int RATE>
 class Decoder : public DecoderInterface {
 	typedef DSP::Complex<float> cmplx;
 	typedef DSP::Const<float> Const;
-	typedef int8_t code_type;
+	typedef int16_t code_type;
 	static const int spectrum_width = 360, spectrum_height = 128;
 	static const int spectrogram_width = 360, spectrogram_height = 128;
 	static const int code_order = 11;
@@ -97,7 +97,7 @@ class Decoder : public DecoderInterface {
 	DSP::LowPass2<float> lowpass;
 	DSP::Coeffs<window_length, float, true> window;
 	CODE::CRC<uint16_t> crc;
-	CODE::OrderedStatisticsDecoder<255, 71, 2> osd;
+	CODE::OrderedStatisticsDecoder<255, 71, 3> osd;
 	PolarDecoder<code_type> polar;
 	cmplx temp[extended_length], freq[symbol_length], prev[pay_car_cnt], cons[pay_car_cnt];
 	float power[spectrum_width]{}, index[pay_car_cnt]{}, phase[pay_car_cnt]{};
@@ -113,6 +113,7 @@ class Decoder : public DecoderInterface {
 	int operation_mode = 0;
 	int accumulated = 0;
 	float stored_cfo_rad = 0;
+	float frame_scale = 0;
 	float staged_cfo_rad = 0;
 	uint64_t staged_call = 0;
 	bool stored_check = false;
@@ -238,23 +239,23 @@ class Decoder : public DecoderInterface {
 			cons[i] *= DSP::polar<float>(1, -tse(i + pay_car_off));
 	}
 
-	float precision() {
-		float sp = 0, np = 0;
-		for (int i = 0; i < pay_car_cnt; ++i) {
-			code_type tmp[mod_bits];
-			mod_hard(tmp, cons[i]);
-			cmplx hard = mod_map(tmp);
-			cmplx error = cons[i] - hard;
-			sp += norm(hard);
-			np += norm(error);
+	// Keep one scale for the whole frame. Multiplying by conj(previous) weights
+	// each tone by its received power; dividing by a faded tone would amplify noise.
+	void demod() {
+		if (symbol_number == 0) {
+			float sum = 0;
+			for (int i = 0; i < pay_car_cnt; ++i)
+				sum += norm(prev[i]);
+			frame_scale = sum > 0 ? pay_car_cnt / sum : 0;
 		}
-		return sp / np;
+		for (int i = 0; i < pay_car_cnt; ++i)
+			cons[i] = frame_scale * (freq[bin(i + pay_car_off)] * conj(prev[i]));
 	}
 
 	void demap() {
-		float pre = precision();
+		// Fixed reliability scale avoids restoring faded symbols to full strength.
 		for (int i = 0; i < pay_car_cnt; ++i)
-			mod_soft(code + mod_bits * (symbol_number * pay_car_cnt + i), cons[i], pre);
+			mod_soft(code + mod_bits * (symbol_number * pay_car_cnt + i), cons[i], 90);
 	}
 
 	int preamble() {
@@ -266,8 +267,16 @@ class Decoder : public DecoderInterface {
 		CODE::MLS seq(pre_seq_poly);
 		for (int i = 0; i < pre_seq_len; ++i)
 			freq[bin(i + pre_seq_off)] *= nrz(seq());
+		// Use a power-weighted differential product instead of dividing by the
+		// previous tone, which can magnify noise in deep fades.
+		float sum = 0;
 		for (int i = 0; i < pre_seq_len; ++i)
-			PhaseShiftKeying<2, cmplx, int8_t>::soft(soft + i, demod_or_erase(freq[bin(i + pre_seq_off)], freq[bin(i - 1 + pre_seq_off)]), 32);
+			sum += norm(freq[bin(i - 1 + pre_seq_off)]);
+		for (int i = 0; i < pre_seq_len; ++i) {
+			cmplx weighted = freq[bin(i + pre_seq_off)] * conj(freq[bin(i - 1 + pre_seq_off)]);
+			float value = sum > 0 ? weighted.real() * pre_seq_len / sum : 0.f;
+			soft[i] = PhaseShiftKeying<2, cmplx, int8_t>::quantize(16.f, value);
+		}
 		if (!osd(data, soft, generator))
 			return STATUS_FAIL;
 		uint64_t md = 0;
@@ -385,8 +394,7 @@ public:
 				temp[i] = buf[symbol_position + i] * osc();
 			fwd(freq, temp);
 			if (symbol_number >= 0) {
-				for (int i = 0; i < pay_car_cnt; ++i)
-					cons[i] = demod_or_erase(freq[bin(i + pay_car_off)], prev[i]);
+				demod();
 				compensate();
 				demap();
 			}
