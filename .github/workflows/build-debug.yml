@@ -6,6 +6,7 @@ on:
       - feature/offline-map-simplification
       - feature/app-background-and-updater
       - rebuild/original-rattlegram-core
+      - Új-stabil-kiadás-készítése
     paths:
       - "app/**"
       - "gradle/**"
@@ -65,7 +66,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: orfeusz-rattlegram-debug
+          name: orfeusz-radio-chat-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
