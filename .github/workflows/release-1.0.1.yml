@@ -10,9 +10,14 @@ on:
         required: true
         default: "1.0.4"
         type: string
+      source_commit:
+        description: "Exact commit SHA of the debug APK you tested"
+        required: true
+        type: string
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   build-and-sign:
@@ -34,18 +39,40 @@ jobs:
             exit 1
           fi
 
-      - name: Checkout Orfeusz Radio Chat stable source (SHA-256 repository)
+      - name: Verify tested debug build and checkout its exact source
         env:
           GH_TOKEN: ${{ github.token }}
+          INPUT_SOURCE_COMMIT: ${{ inputs.source_commit }}
         run: |
           set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            SOURCE_COMMIT="$INPUT_SOURCE_COMMIT"
+          else
+            SOURCE_COMMIT="$GITHUB_SHA"
+          fi
+          if [[ ! "$SOURCE_COMMIT" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "A full 64-character SHA-256 commit is required."
+            exit 1
+          fi
+          echo "Selected tested source: $SOURCE_COMMIT"
+          RUNS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SOURCE_COMMIT&per_page=100")"
+          if ! printf '%s' "$RUNS" | jq -e --arg sha "$SOURCE_COMMIT" '[.workflow_runs[] | select(.workflow_id == 446468336 and .head_sha == $sha and .conclusion == "success")] | length > 0' >/dev/null; then
+            echo "No successful Orfeusz Radio Chat debug build exists for this exact commit. Stable release blocked."
+            exit 1
+          fi
           git init --object-format=sha256
-          git remote add origin https://github.com/${GITHUB_REPOSITORY}.git
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
           AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags origin "refs/heads/Új-stabil-kiadás-készítése"
-          git checkout --detach FETCH_HEAD
-          echo "Building stable branch commit: $(git rev-parse HEAD)"
-
+          git merge-base --is-ancestor "$SOURCE_COMMIT" FETCH_HEAD || {
+            echo "The tested commit is not part of the stable branch."
+            exit 1
+          }
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags origin "$SOURCE_COMMIT"
+          git checkout --detach "$SOURCE_COMMIT"
+          echo "SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
+          echo "RELEASE_SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
+          echo "Building exact tested debug source: $(git rev-parse HEAD)"
       - name: Verify Orfeusz Radio Chat source and translations
         shell: bash
         run: |
@@ -135,7 +162,7 @@ jobs:
           else
             NOTES="docs/RELEASE_NOTES_${VERSION}.md"
             if [ -f "$NOTES" ]; then
-              gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Orfeusz Radio Chat ${VERSION}" --notes-file "$NOTES"
+              gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" --title "Orfeusz Radio Chat ${VERSION}" --notes-file "$NOTES"
             else
               gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Orfeusz Radio Chat ${VERSION}" --generate-notes
             fi
