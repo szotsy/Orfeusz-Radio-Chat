@@ -137,6 +137,6 @@ jobs:
             if [ -f "$NOTES" ]; then
               gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Orfeusz Radio Chat ${VERSION}" --notes-file "$NOTES"
             else
-              gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Orfeusz Rattlegram ${VERSION}" --generate-notes
+              gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Orfeusz Radio Chat ${VERSION}" --generate-notes
             fi
           fi
