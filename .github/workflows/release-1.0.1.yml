@@ -3,18 +3,6 @@ name: Build and attach stable Orfeusz Radio Chat release
 on:
   release:
     types: [published]
-  workflow_dispatch:
-    inputs:
-      version:
-        description: "Release version (without v)"
-        required: true
-        default: "1.0.4"
-        type: string
-      source_commit:
-        description: "Exact tested debug build (preselected; do not change)"
-        required: true
-        default: "3c5c0683dbd2b93bd58f5ceef1b3b88bbedf5fda5be8489825b30cd55f0532dc"
-        type: string
 
 permissions:
   contents: write
@@ -25,8 +13,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    # Sign normal releases and pre-releases; skip Alpha releases (by tag or release title).
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !contains(github.event.release.tag_name, 'alpha') && !contains(github.event.release.name, 'alpha')) }}
+    if: ${{ !contains(github.event.release.tag_name, 'alpha') && !contains(github.event.release.name, 'alpha') }}
     runs-on: ubuntu-latest
     env:
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -37,37 +24,25 @@ jobs:
       - name: Verify tested debug build and checkout its exact source
         env:
           GH_TOKEN: ${{ github.token }}
-          INPUT_SOURCE_COMMIT: ${{ inputs.source_commit }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            SOURCE_COMMIT="$INPUT_SOURCE_COMMIT"
-          else
-            SOURCE_COMMIT="$GITHUB_SHA"
-          fi
-          if [[ ! "$SOURCE_COMMIT" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "A full 64-character SHA-256 commit is required."
-            exit 1
-          fi
-          echo "Selected tested source: $SOURCE_COMMIT"
+          SOURCE_COMMIT="3c5c0683dbd2b93bd58f5ceef1b3b88bbedf5fda5be8489825b30cd55f0532dc"
           RUNS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SOURCE_COMMIT&per_page=100")"
           if ! printf '%s' "$RUNS" | jq -e --arg sha "$SOURCE_COMMIT" '[.workflow_runs[] | select(.workflow_id == 446468336 and .head_sha == $sha and .conclusion == "success")] | length > 0' >/dev/null; then
-            echo "No successful Orfeusz Radio Chat debug build exists for this exact commit. Stable release blocked."
+            echo "No successful Orfeusz Radio Chat debug build exists for the exact release source."
             exit 1
           fi
           git init --object-format=sha256
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
           AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags origin "refs/heads/Új-stabil-kiadás-készítése"
-          git merge-base --is-ancestor "$SOURCE_COMMIT" FETCH_HEAD || {
-            echo "The tested commit is not part of the stable branch."
-            exit 1
-          }
+          git merge-base --is-ancestor "$SOURCE_COMMIT" FETCH_HEAD
           git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags origin "$SOURCE_COMMIT"
           git checkout --detach "$SOURCE_COMMIT"
           echo "SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
           echo "RELEASE_SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
           echo "Building exact tested debug source: $(git rev-parse HEAD)"
+
       - name: Verify Orfeusz Radio Chat source and translations
         shell: bash
         run: |
@@ -85,22 +60,16 @@ jobs:
           echo "Verified package, app label, and HU/DE/RU release translations."
 
       - name: Set release version
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            VERSION="$INPUT_VERSION"
-          else
-            VERSION="${GITHUB_REF_NAME#v}"
-          fi
+          VERSION="${GITHUB_REF_NAME#v}"
           if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
             echo "Invalid release version: $VERSION"
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "TAG=v$VERSION" >> "$GITHUB_ENV"
+          echo "TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -140,7 +109,7 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon --build-cache clean assembleRelease
 
-      - name: Upload signed release APK
+      - name: Upload signed release APK to the published release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -149,16 +118,5 @@ jobs:
           test -n "$SOURCE_APK"
           APK="Orfeusz Radio Chat ${VERSION}.apk"
           cp "$SOURCE_APK" "$APK"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
-            if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq 'app-release.apk'; then
-              gh release delete-asset "$TAG" app-release.apk --yes
-            fi
-          else
-            NOTES="docs/RELEASE_NOTES_${VERSION}.md"
-            if [ -f "$NOTES" ]; then
-              gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" --title "Orfeusz Radio Chat ${VERSION}" --notes-file "$NOTES"
-            else
-              gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" --title "Orfeusz Radio Chat ${VERSION}" --generate-notes
-            fi
-          fi
+          gh release upload "$TAG" "$APK" --clobber
+          echo "Uploaded $APK from tested source $SOURCE_COMMIT"
