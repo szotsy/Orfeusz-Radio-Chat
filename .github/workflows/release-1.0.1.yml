@@ -8,7 +8,7 @@ on:
       version:
         description: "Release version (without v)"
         required: true
-        default: "1.0.2"
+        default: "1.0.4"
         type: string
 
 permissions:
@@ -92,7 +92,9 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon clean assembleRelease
 
-      - name: Verify APK signature
+      - name: Upload signed release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           SOURCE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
