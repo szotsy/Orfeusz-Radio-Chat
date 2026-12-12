@@ -22,6 +22,9 @@ permissions:
 
 jobs:
   build-and-sign:
+    permissions:
+      contents: write
+      actions: read
     # Sign normal releases and pre-releases; skip Alpha releases (by tag or release title).
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !contains(github.event.release.tag_name, 'alpha') && !contains(github.event.release.name, 'alpha')) }}
     runs-on: ubuntu-latest
@@ -156,6 +159,6 @@ jobs:
             if [ -f "$NOTES" ]; then
               gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" --title "Orfeusz Radio Chat ${VERSION}" --notes-file "$NOTES"
             else
-              gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Orfeusz Radio Chat ${VERSION}" --generate-notes
+              gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" --title "Orfeusz Radio Chat ${VERSION}" --generate-notes
             fi
           fi
