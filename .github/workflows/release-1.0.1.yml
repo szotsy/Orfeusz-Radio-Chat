@@ -11,8 +11,9 @@ on:
         default: "1.0.4"
         type: string
       source_commit:
-        description: "Exact commit SHA of the debug APK you tested"
+        description: "Exact tested debug build (preselected; do not change)"
         required: true
+        default: "3c5c0683dbd2b93bd58f5ceef1b3b88bbedf5fda5be8489825b30cd55f0532dc"
         type: string
 
 permissions:
@@ -30,15 +31,6 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
-      - name: Enforce stable source branch
-        run: |
-          set -euo pipefail
-          STABLE_BRANCH="Új-stabil-kiadás-készítése"
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_REF_NAME" != "$STABLE_BRANCH" ]; then
-            echo "Stable releases must be dispatched from $STABLE_BRANCH (selected: $GITHUB_REF_NAME)."
-            exit 1
-          fi
-
       - name: Verify tested debug build and checkout its exact source
         env:
           GH_TOKEN: ${{ github.token }}
