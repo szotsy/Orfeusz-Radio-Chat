@@ -1,5 +1,7 @@
 # Orfeusz Radio Chat
 
+[English version](README_EN.md)
+
 **Rádiós szöveges üzenetküldés és GPS-pozíció-megosztás Androidra.**
 
 Az Orfeusz Radio Chat (OR) az eredeti [Rattlegram](https://github.com/aicodix/rattlegram) hangmodemre épülő, önálló Android-alkalmazás. A cél, hogy a hagyományos Rattlegram szöveges rádiós adatátvitelét praktikus rádiós kezelőfelülettel, háttérvétellel és helyzetmegosztással egészítse ki.
