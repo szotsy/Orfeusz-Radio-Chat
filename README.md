@@ -8,17 +8,18 @@ Az Orfeusz Radio Chat (OR) az eredeti [Rattlegram](https://github.com/aicodix/ra
 
 ## Képernyőképek
 
-**Üzenetek – rendezett beszélgetésnézet**
+Az alábbi képek az alkalmazás aktuális felületét és fő funkcióit mutatják be.
 
-![Rendezett beérkező és elküldött üzenetek](docs/Screenshot_20261208_094700_Orfeusz%20Rattlegram.jpg)
+| Üzenetek és rádiós kommunikáció | Alkalmazásfelület |
+|---|---|
+| ![Üzenetlista és beszélgetésnézet](docs/Screenshot_20261213_091939_Orfeusz%20Radio%20Chat.jpg) | ![Alkalmazás kezelőfelülete](docs/Screenshot_20261213_091945_Orfeusz%20Radio%20Chat.jpg) |
+| ![Alkalmazás képernyő](docs/Screenshot_20261213_091951_Orfeusz%20Radio%20Chat.jpg) | ![Alkalmazás képernyő](docs/Screenshot_20261213_091958_Orfeusz%20Radio%20Chat.jpg) |
 
-**Menü – gyors hozzáférés a fő funkciókhoz**
+| Külső alkalmazásba történő átadás | További alkalmazásfunkciók |
+|---|---|
+| ![Intentválasztó és alkalmazásintegráció](docs/Screenshot_20261213_092008_IntentResolver.jpg) | ![Alkalmazás képernyő](docs/Screenshot_20261213_092017_Orfeusz%20Radio%20Chat.jpg) |
+| ![További alkalmazásfunkció](docs/Screenshot_20261213_092023_Orfeusz%20Radio%20Chat.jpg) | |
 
-![Az alkalmazás főmenüje](docs/Screenshot_20261208_094707_Orfeusz%20Rattlegram.jpg)
-
-**Offline radar – állomások és távolsággyűrűk internetkapcsolat nélkül**
-
-![Offline radar távolsággyűrűkkel és állomásjelölésekkel](docs/Screenshot_20261208_094742_Orfeusz%20Rattlegram.jpg)
 
 ## Mit ad hozzá az eredeti Rattlegramhoz?
 
