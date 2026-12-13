@@ -27,6 +27,8 @@ Az eredeti Rattlegram biztosítja a hangfrekvenciás modemes átvitelt. Az Orfeu
 
 - **Háttérben történő vétel:** előtérben futó Android-szolgáltatás tartja aktívan a vételt akkor is, amikor az alkalmazás nincs a képernyőn. A működéshez állandó Android-értesítés és mikrofonengedély szükséges; a készülék energiatakarékossági beállításai befolyásolhatják.
 - **Üzenetnapló:** a vett és elküldött üzenetek, a feladó hívójele és az időpont áttekinthető, buborékos felületen jelenik meg.
+- **Privát chat:** lehetőség van két állomás közötti, privát beszélgetésre.
+- **Üzenetkézbesítési visszaigazolás:** a privát chatben visszajelzés érkezik arról, hogy a címzett készülékére megérkezett az üzenet.
 - **Ping:** rövid rádiós tesztüzenet küldése és a beérkező pingek jelzése.
 - **GPS-pozíció küldése:** a saját aktuális koordináták kézzel, rádiós adatként továbbíthatók.
 - **Beérkező pozíciók kezelése:** a vett koordináták hívójel szerint elmentődnek, és a radaron megjelennek.
@@ -47,6 +49,8 @@ Az eredeti Rattlegram biztosítja a hangfrekvenciás modemes átvitelt. Az Orfeu
 | Szöveges rádiós üzenet | Igen | Igen |
 | Ping | Igen | Igen |
 | Üzenetnapló és áttekinthető buborékok | Alapfelület | Bővített kezelőfelület |
+| Két állomás közötti privát chat | Nem | Igen |
+| Üzenetkézbesítési visszaigazolás privát chatben | Nem | Igen |
 | Háttérvételi szolgáltatás | Nem része az eredeti alkalmazásnak | Igen |
 | GPS-pozíció küldése/fogadása | Nem | Igen |
 | Névvel ellátott partnerpontok exportja Organic Mapsbe | Nem | Igen |
