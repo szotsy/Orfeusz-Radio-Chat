@@ -6,6 +6,7 @@ on:
       - feature/offline-map-simplification
       - feature/app-background-and-updater
       - rebuild/original-rattlegram-core
+      - modem-improvements-1.0.4
     paths:
       - "app/**"
       - "gradle/**"
