@@ -20,11 +20,25 @@ public:
 	TheilSenEstimator() : xint_(0), yint_(0), slope_(0) {}
 	void compute(const TYPE *x, const TYPE *y, int LEN)
 	{
+		// A phase fit needs at least two usable carriers. Weak or erased frames can
+		// leave no distinct carrier positions; never call quick_select with no data.
+		if (LEN <= 0) {
+			xint_ = yint_ = slope_ = TYPE(0);
+			return;
+		}
 		int count = 0;
 		for (int i = 0; count < size_ && i < LEN; ++i)
 			for (int j = i+1; count < size_ && j < LEN; ++j)
 				if (x[j] != x[i])
 					temp_[count++] = (y[j] - y[i]) / (x[j] - x[i]);
+		if (!count) {
+			// No slope can be estimated. Keep a constant phase correction if
+			// one carrier is available, otherwise leave the correction at zero.
+			slope_ = 0;
+			yint_ = y[0];
+			xint_ = 0;
+			return;
+		}
 		slope_ = quick_select(temp_, count/2, count);
 		count = 0;
 		for (int i = 0; count < size_ && i < LEN; ++i)
