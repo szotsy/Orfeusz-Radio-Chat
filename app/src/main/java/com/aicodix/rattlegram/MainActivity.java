@@ -505,10 +505,14 @@ public class MainActivity extends AppCompatActivity {
 		@Override
 		public void onPeriodicNotification(AudioRecord source) {
 			if (source != audioRecord || recordBuffer == null) return;
-			int samplesRead = source.read(recordBuffer, 0, recordBuffer.length, AudioRecord.READ_BLOCKING);
-			if (samplesRead != recordBuffer.length) {
-				android.util.Log.w("OrfeuszAudio", "Short AudioRecord read: " + samplesRead + "/" + recordBuffer.length);
-				return;
+			int samplesRead = 0;
+			while (samplesRead < recordBuffer.length) {
+				int count = source.read(recordBuffer, samplesRead, recordBuffer.length - samplesRead, AudioRecord.READ_BLOCKING);
+				if (count <= 0) {
+					android.util.Log.w("OrfeuszAudio", "AudioRecord read stopped: " + count + ", collected " + samplesRead + "/" + recordBuffer.length);
+					return;
+				}
+				samplesRead += count;
 			}
 			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
 				updateReceiveLevel(recordBuffer);
