@@ -358,6 +358,7 @@ public class MainActivity extends AppCompatActivity {
 	private long lastReceiveMeterUpdateMs;
 	private View voiceWarningView;
 	private int speechLikeFrames;
+	private volatile boolean orVoicePilotDetected;
 	private int speechWindowFrames;
 	private int speechWindowHead;
 	private final boolean[] speechWindow = new boolean[10];
@@ -534,8 +535,8 @@ public class MainActivity extends AppCompatActivity {
 				}
 				samplesRead += count;
 			}
-			updateSpeechWarning(recordBuffer);
-			if (speechLikeFrames >= 2 && !pttActive
+			orVoicePilotDetected = hasOrVoicePilot(recordBuffer);
+			if (orVoicePilotDetected && !pttActive
 					&& (audioTrack == null || audioTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING)) {
 				playReceivedSpeech(recordBuffer);
 			} else {
@@ -607,6 +608,43 @@ public class MainActivity extends AppCompatActivity {
 			}
 		}
 	};
+
+	// OR-only analogue voice marker: two simultaneous low-level pilot tones.
+	// Only the OR PTT path adds these tones; ordinary radio speech does not.
+	private boolean hasOrVoicePilot(short[] samples) {
+		if (samples == null || samples.length < 128 || recordRate <= 0) return false;
+		int channels = recordChannel == 0 ? 1 : 2;
+		int count = Math.min(samples.length / channels, 2048);
+		if (count < 128) return false;
+		double rmsSum = 0.0;
+		double[] mono = new double[count];
+		for (int i = 0; i < count; i++) {
+			double value = channels == 2
+					? (((int)samples[i * 2] + (int)samples[i * 2 + 1]) * 0.5)
+					: samples[i];
+			mono[i] = value;
+			rmsSum += value * value;
+		}
+		double rms = Math.sqrt(rmsSum / count);
+		if (rms < 80.0) return false;
+		double low = goertzelAmplitude(mono, count, 1750.0, recordRate);
+		double high = goertzelAmplitude(mono, count, 2250.0, recordRate);
+		double threshold = Math.max(85.0, rms * 0.055);
+		return low > threshold && high > threshold;
+	}
+
+	private double goertzelAmplitude(double[] samples, int count, double frequency, int sampleRate) {
+		double coefficient = 2.0 * Math.cos(2.0 * Math.PI * frequency / sampleRate);
+		double q0, q1 = 0.0, q2 = 0.0;
+		for (int i = 0; i < count; i++) {
+			double window = 0.5 - 0.5 * Math.cos(2.0 * Math.PI * i / Math.max(1, count - 1));
+			q0 = coefficient * q1 - q2 + samples[i] * window;
+			q2 = q1;
+			q1 = q0;
+		}
+		double power = q1 * q1 + q2 * q2 - coefficient * q1 * q2;
+		return 2.0 * Math.sqrt(Math.max(0.0, power)) / count;
+	}
 
 	private boolean looksLikeSpeech(short[] samples) {
 		if (samples == null || samples.length < 256 || recordRate <= 0) return false;
@@ -1120,11 +1158,20 @@ public class MainActivity extends AppCompatActivity {
 			final AudioTrack output = track;
 			pttThread = new Thread(() -> {
 				short[] frame = new short[Math.max(320, rate / 25)];
+				long pilotSampleIndex = 0L;
 				try {
 					while (pttActive && pttRecord == input && pttTrack == output) {
 						int count = input.read(frame, 0, frame.length, AudioRecord.READ_BLOCKING);
 						if (count < 0) break;
 						if (count > 0) {
+							// Quiet dual-tone marker identifies OR-originated analogue speech.
+							// It is mixed below the voice level and never enters modem data TX.
+							for (int i = 0; i < count; i++, pilotSampleIndex++) {
+								double phase1 = 2.0 * Math.PI * 1750.0 * pilotSampleIndex / rate;
+								double phase2 = 2.0 * Math.PI * 2250.0 * pilotSampleIndex / rate;
+								int mixed = frame[i] + (int)(360.0 * Math.sin(phase1) + 360.0 * Math.sin(phase2));
+								frame[i] = (short)Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, mixed));
+							}
 							int written = 0;
 							while (pttActive && written < count) {
 								int n = output.write(frame, written, count - written, AudioTrack.WRITE_BLOCKING);
