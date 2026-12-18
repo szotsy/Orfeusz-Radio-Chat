@@ -2012,6 +2012,7 @@ public class MainActivity extends AppCompatActivity {
 			if (body.startsWith("ORCTRL1|")) continue;
 			getPreferences(Context.MODE_PRIVATE).edit().putLong(key, now).apply();
 			transmitMessage(body);
+			addLine(requester, getString(R.string.decode_retry_completed, requester));
 			return;
 		}
 	}
@@ -2028,6 +2029,7 @@ public class MainActivity extends AppCompatActivity {
 			if (body.isEmpty() || body.startsWith("ORCTRL1|")) continue;
 			getPreferences(Context.MODE_PRIVATE).edit().putLong(key, now).apply();
 			sendPrivateMessage(requester, body);
+			addLine(requester, getString(R.string.decode_retry_completed, requester));
 			return;
 		}
 	}
