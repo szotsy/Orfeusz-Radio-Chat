@@ -3,6 +3,10 @@
     <string name="or_message_hint">Üzenetek</string>
     <string name="or_new_message">Új üzenet</string>
         <string name="message_alert_settings">Üzenetjelzések</string>
+    <string name="gps_sharing_title">GPS-helyzet megosztása</string>
+    <string name="gps_sharing_enabled">Más operátorok lekérhetik a GPS-helyzetemet</string>
+    <string name="gps_request_notice_prefix">GPS-helyzet lekérve: </string>
+    <string name="gps_request_notice">%1$s lekérte a GPS-koordinátáidat</string>
 	<string name="vibration_settings">Üzenetjelzés rezgéssel</string>
     <string name="vibration_enabled">Rezgés bejövő üzenetnél</string>
     <string name="vibration_length">Rezgés hossza: %1$d ms</string>
