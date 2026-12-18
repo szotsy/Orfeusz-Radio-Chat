@@ -267,7 +267,11 @@ class Decoder : public DecoderInterface {
 			np += norm(error);
 			++count;
 		}
-		return count && np > 0 ? sp / np : 0;
+		if (!count || sp <= 0)
+			return 0;
+		// A near-perfect constellation must produce strong, not erased, soft bits.
+		// Cap precision because quantize() saturates the soft-bit slope anyway.
+		return np > 1e-12f * sp ? std::min(sp / np, 16.f) : 16.f;
 	}
 
 	// dividing by the tone of the symbol before amplifies its noise where it came out weak, so take
