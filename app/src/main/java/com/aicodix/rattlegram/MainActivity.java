@@ -644,7 +644,7 @@ public class MainActivity extends AppCompatActivity {
 							} else if (receivedText.equals("ORCTRL1|RESEND|G")) {
 								resendLastGroupMessage(receivedSender);
 							} else if (receivedText.startsWith("ORMSG1|D|")) {
-								handlePrivateMessage(receivedSender, receivedText);
+								handlePrivateMessage(receivedSender, receivedText, receivedQuality);
 							} else if (receivedText.startsWith("ORMSG1|A|")) {
 								handlePrivateAck(receivedSender, receivedText);
 							} else if (receivedText.startsWith(LOCATION_PAYLOAD_PREFIX)) {
@@ -859,7 +859,7 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private String qualityColor(float precisionRatio) {
-		if (!Float.isFinite(precisionRatio) || precisionRatio <= 0f) return "R";
+		if (Float.isNaN(precisionRatio) || Float.isInfinite(precisionRatio) || precisionRatio <= 0f) return "R";
 		double snrDb = 10.0 * Math.log10(precisionRatio);
 		return snrDb >= 12.0 ? "G" : (snrDb >= 6.0 ? "Y" : "R");
 	}
@@ -2145,7 +2145,7 @@ public class MainActivity extends AppCompatActivity {
 			return;
 		}
 	}
-	private void handlePrivateMessage(String sender, String wire) {
+	private void handlePrivateMessage(String sender, String wire, String receivedQuality) {
 		String[] parts = wire.split("\\|", 5);
 		if (parts.length != 5 || !parts[2].equalsIgnoreCase(callSign) || parts[3].isEmpty()) return;
 		if ("ORCTRL1|RESEND|P".equals(parts[4])) {
@@ -2466,7 +2466,7 @@ public class MainActivity extends AppCompatActivity {
 		privateDisplayMessages.clear();
 		String previousDate = "";
 		for (String item : privateChatMessages) {
-			String[] parts = item.split("\\|", 5);
+			String[] parts = item.split("\\|", 6);
 			if (parts.length < 3) continue;
 			String itemDate = parts.length >= 5 ? parts[4] : todayDatePrefix();
 			if (!itemDate.equals(previousDate)) {
