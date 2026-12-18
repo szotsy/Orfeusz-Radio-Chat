@@ -101,10 +101,7 @@ class Decoder : public DecoderInterface {
 	DSP::LowPass2<float> lowpass;
 	DSP::Coeffs<window_length, float, true> window;
 	CODE::CRC<uint16_t> crc;
-	static const int header_list_size = 16;
-	CODE::OrderedStatisticsListDecoder<255, 71, 3, header_list_size> osd;
-	uint8_t header_candidates[header_list_size * ((pre_seq_len + 7) / 8)];
-	int header_ranks[header_list_size];
+	CODE::OrderedStatisticsDecoder<255, 71, 3> osd;
 	PolarDecoder<code_type> polar;
 	cmplx temp[extended_length], freq[symbol_length], prev[pay_car_cnt], cons[pay_car_cnt];
 	float power[spectrum_width]{}, index[pay_car_cnt]{}, phase[pay_car_cnt]{};
@@ -221,23 +218,11 @@ class Decoder : public DecoderInterface {
 			pixels[i] = rainbow(power[i]);
 	}
 
-	// Ignore deeply faded carriers when estimating common phase and noise precision.
-	// They still contribute soft bits below, but their naturally small amplitudes keep
-	// their influence on the Polar decoder low.
-	float reliable_carrier_power() {
-		float powers[pay_car_cnt];
-		for (int i = 0; i < pay_car_cnt; ++i)
-			powers[i] = norm(cons[i]);
-		std::nth_element(powers, powers + pay_car_cnt / 2, powers + pay_car_cnt);
-		return powers[pay_car_cnt / 2] * 0.1f;
-	}
-
 	void compensate() {
-		float min_power = reliable_carrier_power();
 		int count = 0;
 		for (int i = 0; i < pay_car_cnt; ++i) {
 			cmplx con = cons[i];
-			if (norm(con) > min_power && con.real() != 0 && con.imag() != 0) {
+			if (con.real() != 0 && con.imag() != 0) {
 				code_type tmp[mod_bits];
 				mod_hard(tmp, con);
 				index[count] = i + pay_car_off;
@@ -251,27 +236,16 @@ class Decoder : public DecoderInterface {
 	}
 
 	float precision() {
-		float min_power = reliable_carrier_power();
 		float sp = 0, np = 0;
-		int count = 0;
 		for (int i = 0; i < pay_car_cnt; ++i) {
-			// Deep fades are not a useful estimate of receiver noise: include only
-			// carriers with enough energy, while retaining their low-confidence soft bits.
-			if (norm(cons[i]) <= min_power)
-				continue;
 			code_type tmp[mod_bits];
 			mod_hard(tmp, cons[i]);
 			cmplx hard = mod_map(tmp);
 			cmplx error = cons[i] - hard;
 			sp += norm(hard);
 			np += norm(error);
-			++count;
 		}
-		if (!count || sp <= 0)
-			return 0;
-		// A near-perfect constellation must produce strong, not erased, soft bits.
-		// Cap precision because quantize() saturates the soft-bit slope anyway.
-		return np > 1e-12f * sp ? std::min(sp / np, 16.f) : 16.f;
+		return sp / np;
 	}
 
 	// dividing by the tone of the symbol before amplifies its noise where it came out weak, so take
@@ -310,25 +284,16 @@ class Decoder : public DecoderInterface {
 			sum += norm(freq[bin(i - 1 + pre_seq_off)]);
 		for (int i = 0; i < pre_seq_len; ++i)
 			soft[i] = quantize<int8_t>(16.f, sum > 0 ? (freq[bin(i + pre_seq_off)] * conj(freq[bin(i - 1 + pre_seq_off)])).real() * pre_seq_len / sum : 0.f);
-		osd(header_ranks, header_candidates, soft, generator);
-		bool header_valid = false;
+		if (!osd(data, soft, generator))
+			return STATUS_FAIL;
 		uint64_t md = 0;
-		for (int candidate = 0; candidate < header_list_size && !header_valid; ++candidate) {
-			const uint8_t *candidate_data = header_candidates + candidate * ((pre_seq_len + 7) / 8);
-			uint64_t candidate_md = 0;
-			for (int i = 0; i < 55; ++i)
-				candidate_md |= (uint64_t) CODE::get_be_bit(candidate_data, i) << i;
-			uint16_t candidate_cs = 0;
-			for (int i = 0; i < 16; ++i)
-				candidate_cs |= (uint16_t) CODE::get_be_bit(candidate_data, i + 55) << i;
-			crc.reset();
-			if (crc(candidate_md << 9) == candidate_cs) {
-				md = candidate_md;
-				std::memcpy(data, candidate_data, sizeof(data));
-				header_valid = true;
-			}
-		}
-		if (!header_valid)
+		for (int i = 0; i < 55; ++i)
+			md |= (uint64_t) CODE::get_be_bit(data, i) << i;
+		uint16_t cs = 0;
+		for (int i = 0; i < 16; ++i)
+			cs |= (uint16_t) CODE::get_be_bit(data, i + 55) << i;
+		crc.reset();
+		if (crc(md << 9) != cs)
 			return STATUS_FAIL;
 		staged_mode = md & 255;
 		staged_call = md >> 8;
