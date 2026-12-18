@@ -2160,12 +2160,11 @@ public class MainActivity extends AppCompatActivity {
 			gps.setOnClickListener(v -> requestPartnerLocation(name));
 			item.addView(gps, new LinearLayout.LayoutParams((int)(56 * getResources().getDisplayMetrics().density), (int)(54 * getResources().getDisplayMetrics().density)));
 			label.setOnClickListener(v -> {
-				android.widget.PopupWindow unused = null;
 				openPrivateChat(name);
 			});
 			list.addView(item);
 		}
-		ScrollView scroll = new ScrollView(this);
+		android.widget.ScrollView scroll = new android.widget.ScrollView(this);
 		scroll.addView(list);
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog).setTitle(R.string.partners_title)
 			.setView(scroll).setNegativeButton(R.string.close, null).show();
