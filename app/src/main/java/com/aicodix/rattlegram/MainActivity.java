@@ -407,6 +407,10 @@ public class MainActivity extends AppCompatActivity {
 	private Handler audioCallbackHandler;
 	private AudioTrack audioTrack;
 	private AudioTrack notificationTrack;
+	private volatile boolean pttActive;
+	private volatile AudioRecord pttRecord;
+	private volatile AudioTrack pttTrack;
+	private Thread pttThread;
 	private static final int ROUTE_AUTO = 0;
 	private static final int ROUTE_JACK = 1;
 	private static final int ROUTE_INTERNAL = 2;
@@ -974,6 +978,117 @@ public class MainActivity extends AppCompatActivity {
 		}
 	}
 
+	private void startPttTransmission() {
+		if (pttActive) return;
+		if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+			android.widget.Toast.makeText(this, R.string.audio_permission_denied, android.widget.Toast.LENGTH_SHORT).show();
+			return;
+		}
+		if (audioTrack != null && audioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
+			android.widget.Toast.makeText(this, R.string.ptt_wait_digital, android.widget.Toast.LENGTH_SHORT).show();
+			return;
+		}
+		final int rate = outputRate > 0 ? outputRate : 8000;
+		final int minInput = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+		final int minOutput = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+		if (minInput <= 0 || minOutput <= 0) {
+			android.widget.Toast.makeText(this, R.string.audio_setup_failed, android.widget.Toast.LENGTH_SHORT).show();
+			return;
+		}
+		AudioRecord recorder = null;
+		AudioTrack track = null;
+		try {
+			recorder = new AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO,
+					AudioFormat.ENCODING_PCM_16BIT, Math.max(minInput * 2, rate / 5 * 2));
+			if (recorder.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("Microphone unavailable");
+			android.media.AudioDeviceInfo builtInMic = findAudioDevice(android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC, true);
+			if (builtInMic != null) recorder.setPreferredDevice(builtInMic);
+			android.media.AudioAttributes attributes = new android.media.AudioAttributes.Builder()
+					.setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+					.setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build();
+			AudioFormat format = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+					.setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
+			track = new AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
+					.setBufferSizeInBytes(Math.max(minOutput * 2, rate / 5 * 2))
+					.setTransferMode(AudioTrack.MODE_STREAM).build();
+			if (track.getState() != AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("Radio output unavailable");
+			applyOutputRoute(track);
+			if (audioRouteMode == ROUTE_AUTO) {
+				android.media.AudioDeviceInfo wired = findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, false);
+				if (wired == null) wired = findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, false);
+				if (wired != null) track.setPreferredDevice(wired);
+			}
+			pttRecord = recorder;
+			pttTrack = track;
+			pttActive = true;
+			recorder.startRecording();
+			track.play();
+			binding.pttButton.setText(R.string.ptt_transmitting);
+			binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffc62828));
+			setStatus(getString(R.string.ptt_transmitting));
+			final AudioRecord input = recorder;
+			final AudioTrack output = track;
+			pttThread = new Thread(() -> {
+				short[] frame = new short[Math.max(160, rate / 50)];
+				try {
+					while (pttActive && pttRecord == input && pttTrack == output) {
+						int count = input.read(frame, 0, frame.length, AudioRecord.READ_BLOCKING);
+						if (count < 0) break;
+						if (count > 0) {
+							int written = 0;
+							while (pttActive && written < count) {
+								int n = output.write(frame, written, count - written, AudioTrack.WRITE_BLOCKING);
+								if (n <= 0) break;
+								written += n;
+							}
+						}
+					}
+				} catch (IllegalStateException e) {
+					android.util.Log.w("OrfeuszPTT", "PTT audio stream stopped", e);
+				} finally {
+					if (pttRecord == input) pttRecord = null;
+					if (pttTrack == output) pttTrack = null;
+					try { if (input.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) input.stop(); } catch (IllegalStateException ignored) { }
+					input.release();
+					try { if (output.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) output.stop(); } catch (IllegalStateException ignored) { }
+					output.release();
+					runOnUiThread(() -> {
+						pttActive = false;
+						if (binding != null) {
+							binding.pttButton.setText(R.string.ptt_hold_to_talk);
+							binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.or_surface_high)));
+							setStatus(getString(R.string.listening));
+						}
+					});
+				}
+			}, "OrfeuszPushToTalk");
+			pttThread.start();
+		} catch (Exception e) {
+			pttActive = false;
+			pttRecord = null;
+			pttTrack = null;
+			if (recorder != null) { try { recorder.release(); } catch (Exception ignored) { } }
+			if (track != null) { try { track.release(); } catch (Exception ignored) { } }
+			binding.pttButton.setText(R.string.ptt_hold_to_talk);
+			android.util.Log.e("OrfeuszPTT", "Could not start push-to-talk", e);
+			android.widget.Toast.makeText(this, R.string.ptt_start_failed, android.widget.Toast.LENGTH_LONG).show();
+		}
+	}
+
+	private void stopPttTransmission() {
+		if (!pttActive) return;
+		pttActive = false;
+		AudioRecord input = pttRecord;
+		if (input != null) {
+			try { if (input.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) input.stop(); }
+			catch (IllegalStateException ignored) { }
+		}
+		if (binding != null) {
+			binding.pttButton.setText(R.string.ptt_hold_to_talk);
+			binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.or_surface_high)));
+		}
+	}
+
 	private void startListening() {
 		if (audioRecord != null) {
 			try {
@@ -1426,6 +1541,22 @@ public class MainActivity extends AppCompatActivity {
 		binding.pingButton.setOnClickListener(v -> transmitAvailability());
 		binding.partnersButton.setOnClickListener(v -> showPartnerList());
 		binding.sendLocationButton.setOnClickListener(v -> requestLocationForSharing());
+		binding.pttButton.setOnTouchListener((view, event) -> {
+			switch (event.getActionMasked()) {
+				case MotionEvent.ACTION_DOWN:
+					view.setPressed(true);
+					startPttTransmission();
+					return true;
+				case MotionEvent.ACTION_UP:
+				case MotionEvent.ACTION_CANCEL:
+					view.setPressed(false);
+					stopPttTransmission();
+					view.performClick();
+					return true;
+			}
+			return true;
+		});
+		binding.pttButton.setOnClickListener(v -> { /* Press-and-hold is handled by the touch listener. */ });
 		binding.deleteMessagesButton.setOnClickListener(v -> deleteMessages());
 		TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(binding.callsignInput, 9, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
 		binding.callsignInput.setSelection(binding.callsignInput.getText().length());
@@ -2620,6 +2751,7 @@ public class MainActivity extends AppCompatActivity {
 
 	@Override
 	protected void onPause() {
+		stopPttTransmission();
 		// The foreground microphone service keeps reception active while the UI is hidden.
 		storeSettings();
 		super.onPause();
@@ -2627,6 +2759,7 @@ public class MainActivity extends AppCompatActivity {
 
 	@Override
 	protected void onDestroy() {
+		stopPttTransmission();
 		resendHintHandler.removeCallbacks(resendHintRunnable);
 		if (notificationTrack != null) {
 			try { notificationTrack.stop(); } catch (IllegalStateException ignored) { }
