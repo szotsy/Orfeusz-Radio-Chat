@@ -2043,6 +2043,44 @@ public class MainActivity extends AppCompatActivity {
 			}, 900L);
 			return;
 		}
+		if ("ORCTRL1|GPS|P".equals(parts[4])) {
+			handler.postDelayed(() -> {
+				transmitRawPayload("ORMSG1|A|" + parts[3]);
+				try {
+					if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+							&& ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return;
+					LocationManager lm = (LocationManager)getSystemService(Context.LOCATION_SERVICE);
+					Location best = null;
+					if (lm != null) for (String provider : lm.getProviders(true)) {
+						Location candidate = lm.getLastKnownLocation(provider);
+						if (candidate != null && (best == null || candidate.getTime() > best.getTime())) best = candidate;
+					}
+					if (best != null) sendPrivateMessage(sender, String.format(Locale.US, "ORGPS1|%.6f|%.6f", best.getLatitude(), best.getLongitude()));
+				} catch (SecurityException ignored) { }
+			}, 900L);
+			return;
+		}
+		if (parts[4].startsWith("ORGPS1|")) {
+			String[] gps = parts[4].split("\\|");
+			if (gps.length == 3) try {
+				double lat = Double.parseDouble(gps[1]), lon = Double.parseDouble(gps[2]);
+				if (lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+					String coordinates = String.format(Locale.US, "%.6f,%.6f", lat, lon);
+					long receivedAt = System.currentTimeMillis();
+					int color = getSenderColor(sender);
+					getSharedPreferences("operator_locations", Context.MODE_PRIVATE).edit()
+						.putString("operatorLocation_" + sender.toUpperCase(Locale.ROOT), coordinates)
+						.putLong("operatorLocationTime_" + sender.toUpperCase(Locale.ROOT), receivedAt)
+						.putInt(SENDER_COLOR_PREFIX + sender.toUpperCase(Locale.ROOT), color).apply();
+					List<String> saved = loadPrivateMessages(sender);
+					saved.add(encodePrivateItem("I", parts[3], "GPS: " + coordinates, "received"));
+					savePrivateMessages(sender, saved);
+					if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
+				}
+			} catch (NumberFormatException ignored) { }
+			handler.postDelayed(() -> transmitRawPayload("ORMSG1|A|" + parts[3]), 900L);
+			return;
+		}
 		addPartner(sender);
 		List<String> saved = loadPrivateMessages(sender);
 		boolean duplicate = false;
@@ -2094,19 +2132,47 @@ public class MainActivity extends AppCompatActivity {
 				.setMessage(R.string.partners_empty).setPositiveButton(R.string.close, null).show();
 			return;
 		}
-		ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, names) {
-			@Override public View getView(int position, View recycled, ViewGroup parent) {
-				TextView row = (TextView)(recycled == null ? getLayoutInflater().inflate(android.R.layout.simple_list_item_1, parent, false) : recycled);
-				String name = getItem(position); row.setText(name); row.setTextColor(contrastingTextColor(getSenderColor(name)));
-				row.setTypeface(null, android.graphics.Typeface.BOLD); row.setTextSize(16); row.setPadding(22, 16, 22, 16);
-				GradientDrawable bg = new GradientDrawable(); bg.setColor(getSenderColor(name));
-				bg.setCornerRadius(16 * getResources().getDisplayMetrics().density); row.setBackground(bg);
-				return row;
-			}
-		};
+		LinearLayout list = new LinearLayout(this);
+		list.setOrientation(LinearLayout.VERTICAL);
+		int pad = (int)(8 * getResources().getDisplayMetrics().density);
+		for (String name : names) {
+			LinearLayout item = new LinearLayout(this);
+			item.setGravity(Gravity.CENTER_VERTICAL);
+			item.setPadding(pad, pad / 2, pad, pad / 2);
+			TextView label = new TextView(this);
+			label.setText(name);
+			label.setTextColor(contrastingTextColor(getSenderColor(name)));
+			label.setTypeface(null, android.graphics.Typeface.BOLD);
+			label.setTextSize(16);
+			label.setGravity(Gravity.CENTER_VERTICAL);
+			GradientDrawable bg = new GradientDrawable();
+			bg.setColor(getSenderColor(name));
+			bg.setCornerRadius(16 * getResources().getDisplayMetrics().density);
+			label.setBackground(bg);
+			label.setPadding(pad * 2, pad * 2, pad, pad * 2);
+			LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, (int)(54 * getResources().getDisplayMetrics().density), 1f);
+			item.addView(label, nameParams);
+			ImageView gps = new ImageView(this);
+			gps.setImageResource(android.R.drawable.ic_menu_mylocation);
+			gps.setColorFilter(getColor(R.color.or_green));
+			gps.setContentDescription("GPS-helyzet lekérése: " + name);
+			gps.setPadding(pad * 2, pad, pad * 2, pad);
+			gps.setOnClickListener(v -> requestPartnerLocation(name));
+			item.addView(gps, new LinearLayout.LayoutParams((int)(56 * getResources().getDisplayMetrics().density), (int)(54 * getResources().getDisplayMetrics().density)));
+			label.setOnClickListener(v -> {
+				android.widget.PopupWindow unused = null;
+				openPrivateChat(name);
+			});
+			list.addView(item);
+		}
+		ScrollView scroll = new ScrollView(this);
+		scroll.addView(list);
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog).setTitle(R.string.partners_title)
-			.setAdapter(adapter, (dialog, which) -> openPrivateChat(names.get(which)))
-			.setNegativeButton(R.string.close, null).show();
+			.setView(scroll).setNegativeButton(R.string.close, null).show();
+	}
+	private void requestPartnerLocation(String partner) {
+		android.widget.Toast.makeText(this, "GPS-helyzet lekérése: " + partner, android.widget.Toast.LENGTH_SHORT).show();
+		sendPrivateMessage(partner, "ORCTRL1|GPS|P");
 	}
 	private void openPrivateChat(String partner) {
 		if (partner == null || partner.trim().isEmpty()) return;
