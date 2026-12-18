@@ -10,7 +10,7 @@
 	    <string name="message_alert_settings">Message alerts</string>
     <string name="gps_sharing_title">GPS location sharing</string>
     <string name="gps_sharing_enabled">Allow other operators to request my GPS location</string>
-    <string name="gps_request_notice_prefix">GPS location requested by </string>
+    <string name="gps_request_notice_match">requested your GPS location</string>
     <string name="gps_request_notice">GPS location requested by %1$s</string>
 	<string name="vibration_settings">Message vibration</string>
 	<string name="vibration_enabled">Vibrate on received messages</string>
