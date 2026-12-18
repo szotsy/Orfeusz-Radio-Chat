@@ -178,6 +178,8 @@ The resulting text message from the COFDMTV decoder is the only data that gets s
     <string name="update_no_apk">The latest release does not contain an APK.</string>
     <string name="update_install">Download and install</string>
     <string name="resend_hint">No reply? Long-press to resend.</string>
+    <string name="decode_failed_hint">Long-press to request a resend.</string>
+    <string name="decode_retry_request">Please resend your last message; decoding failed.</string>
     <string name="voice_detected_warning">SPEECH DETECTED ON THIS FREQUENCY!</string>
     <string name="ptt_hold_to_talk">Hold to talk over radio</string>
     <string name="ptt_transmitting">TRANSMITTING VOICE</string>
