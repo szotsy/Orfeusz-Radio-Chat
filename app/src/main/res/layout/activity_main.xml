@@ -162,6 +162,33 @@
 
 
 
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/voice_warning"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:layout_marginBottom="3dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="#FFFFD54F"
+        app:cardCornerRadius="10dp"
+        app:cardElevation="2dp"
+        app:strokeColor="#FFFFA000"
+        app:strokeWidth="2dp">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingTop="11dp"
+            android:paddingBottom="11dp"
+            android:text="@string/voice_detected_warning"
+            android:textColor="#FF3E2723"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:drawablePadding="8dp" />
+    </com.google.android.material.card.MaterialCardView>
+
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
