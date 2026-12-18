@@ -157,4 +157,7 @@
     <string name="gps_sharing_enabled">Разрешить другим операторам запрашивать моё местоположение GPS</string>
     <string name="gps_request_notice">%1$s запросил ваши координаты GPS</string>
     <string name="gps_request_notice_match">запросил ваши координаты GPS</string>
+    <string name="ping_response">Ответ на пинг получен</string>
+    <string name="audio_level_meter">УРОВЕНЬ ЗВУКА</string>
+    <string name="receive_signal_meter">УРОВЕНЬ ПРИЁМА</string>
 </resources>

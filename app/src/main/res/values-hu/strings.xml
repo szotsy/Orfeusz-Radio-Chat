@@ -158,4 +158,7 @@ A készülék tartós tárhelyére kizárólag a dekódolt szöveges üzenetek k
     <string name="decode_retry_request">Küldd újra az utolsó üzeneted, sikertelen dekódolás.</string>
     <string name="decode_retry_completed">%1$s újraküldést kért · üzenet újraküldve</string>
     <string name="voice_detected_warning">BESZÉD ÉRKEZIK A FREKVENCIÁN!</string>
+    <string name="ping_response">Pingválasz érkezett</string>
+    <string name="audio_level_meter">HANGSZINT</string>
+    <string name="receive_signal_meter">VÉTELI JELSZINT</string>
 </resources>

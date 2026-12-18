@@ -190,4 +190,7 @@ The resulting text message from the COFDMTV decoder is the only data that gets s
     <string name="ptt_transmitting">TRANSMITTING VOICE</string>
     <string name="ptt_wait_digital">Wait until digital transmission finishes.</string>
     <string name="ptt_start_failed">Could not start microphone transmission. Check the audio connection.</string>
+    <string name="ping_response">Ping response received</string>
+    <string name="audio_level_meter">AUDIO LEVEL</string>
+    <string name="receive_signal_meter">RECEIVE LEVEL</string>
 </resources>

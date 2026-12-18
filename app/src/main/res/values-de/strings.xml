@@ -164,4 +164,7 @@ Nur die decodierten Textnachrichten werden dauerhaft auf deinem Gerät gespeiche
     <string name="gps_sharing_enabled">Anderen Operatoren erlauben, meinen GPS-Standort anzufordern</string>
     <string name="gps_request_notice">%1$s hat deine GPS-Koordinaten angefordert</string>
     <string name="gps_request_notice_match">hat deine GPS-Koordinaten angefordert</string>
+    <string name="ping_response">Ping-Antwort empfangen</string>
+    <string name="audio_level_meter">AUDIOPEGEL</string>
+    <string name="receive_signal_meter">EMPFANGSPEGEL</string>
 </resources>

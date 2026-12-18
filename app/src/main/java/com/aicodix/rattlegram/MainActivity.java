@@ -126,6 +126,9 @@ public class MainActivity extends AppCompatActivity {
 	private static final int[] SENDER_PALETTE = {0xFFFFD600,0xFFFF8A00,0xFFFF3D3D,0xFF76FF03,0xFF00E5FF,0xFFFF00FF,0xFFFF6EC7,0xFF7C4DFF,0xFF00BFA5,0xFFC6FF00,0xFFFFAB00,0xFF40C4FF};
 	private final Map<String,Integer> senderColors = new HashMap<>();
 	private final Random colorRandom = new Random();
+	private final Random pingRandom = new Random();
+	private final Set<String> seenNetworkPings = new LinkedHashSet<>();
+	private final Map<String,Long> activeNetworkPings = new HashMap<>();
 	private final Set<String> partners = new LinkedHashSet<>();
 	private String activePrivatePartner;
 	private String lastPrivatePartner;
@@ -373,6 +376,7 @@ public class MainActivity extends AppCompatActivity {
 	private final int sampleSize = 2;
 
 	private ReceiveLevelView receiveLevelView;
+	private ReceiveLevelView receiveSignalView;
 	private long lastReceiveMeterUpdateMs;
 	private View voiceWarningView;
 	private int speechLikeFrames;
@@ -388,24 +392,28 @@ public class MainActivity extends AppCompatActivity {
 	private class ReceiveLevelView extends View {
 		private final android.graphics.Paint meterPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 		private final android.graphics.RectF meterBounds = new android.graphics.RectF();
+		private final String meterTitle;
 		private float displayedLevel;
 		private android.graphics.LinearGradient meterGradient;
 		private int meterGradientWidth;
-
-		ReceiveLevelView(Context context) { super(context); }
-
+		ReceiveLevelView(Context context, String title) { super(context); meterTitle = title; }
 		void setLevel(float level) {
 			displayedLevel = Math.max(Math.max(0f, Math.min(1f, level)), displayedLevel * 0.78f);
 			invalidate();
 		}
-
 		@Override protected void onDraw(android.graphics.Canvas canvas) {
 			super.onDraw(canvas);
 			float w = getWidth(), h = getHeight();
 			if (w <= 0f || h <= 0f) return;
-			float radius = h / 2f;
-			meterBounds.set(0f, 0f, w, h);
+			float density = getResources().getDisplayMetrics().density;
 			meterPaint.setShader(null);
+			meterPaint.setColor(0xffb0bec5);
+			meterPaint.setTextSize(9f * density);
+			meterPaint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+			canvas.drawText(meterTitle, 1f, 9f * density, meterPaint);
+			float barTop = 13f * density, barBottom = Math.min(h, 22f * density);
+			float radius = Math.max(1f, (barBottom - barTop) / 2f);
+			meterBounds.set(0f, barTop, w, barBottom);
 			meterPaint.setColor(0xff263238);
 			canvas.drawRoundRect(meterBounds, radius, radius, meterPaint);
 			float fill = w * displayedLevel;
@@ -417,12 +425,11 @@ public class MainActivity extends AppCompatActivity {
 				meterGradientWidth = (int) w;
 			}
 			meterPaint.setShader(meterGradient);
-			meterBounds.set(0f, 0f, fill, h);
+			meterBounds.set(0f, barTop, fill, barBottom);
 			canvas.drawRoundRect(meterBounds, radius, radius, meterPaint);
 			meterPaint.setShader(null);
 		}
 	}
-
 	private AudioRecord audioRecord;
 	private HandlerThread audioCallbackThread;
 	private Handler audioCallbackHandler;
@@ -611,6 +618,10 @@ public class MainActivity extends AppCompatActivity {
 								addLine(receivedSender, getString(R.string.message_forwarded));
 							} else if (receivedText.startsWith("ORHELLO1|")) {
 								if (receivedText.substring(9).trim().equalsIgnoreCase(receivedSender)) { addPartner(receivedSender); addLine(receivedSender, getString(R.string.availability_message, receivedSender)); }
+							} else if (receivedText.startsWith("ORPING1|")) {
+								handleNetworkPing(receivedSender, receivedText);
+							} else if (receivedText.startsWith("ORPONG1|")) {
+								handleNetworkPong(receivedSender, receivedText);
 							} else if (receivedText.equals("ORCTRL1|RESEND|G")) {
 								resendLastGroupMessage(receivedSender);
 							} else if (receivedText.startsWith("ORMSG1|D|")) {
@@ -814,17 +825,24 @@ public class MainActivity extends AppCompatActivity {
 	private void updateReceiveLevel(short[] samples) {
 		if (samples == null || samples.length == 0) return;
 		int peak = 0;
+		double squareSum = 0.0;
 		for (short sample : samples) {
 			int amplitude = Math.abs((int) sample);
 			if (amplitude > peak) peak = amplitude;
+			squareSum += (double) sample * sample;
 		}
 		float level = peak / 32768f;
+		double rms = Math.sqrt(squareSum / samples.length);
+		double dbfs = 20.0 * Math.log10(Math.max(1.0, rms) / 32768.0);
+		// Audio-input estimate only; this is not a hardware RF RSSI reading.
+		float signalLevel = (float) Math.max(0.0, Math.min(1.0, (dbfs + 60.0) / 60.0));
 		long now = android.os.SystemClock.uptimeMillis();
 		if (now - lastReceiveMeterUpdateMs < 80L) return;
 		lastReceiveMeterUpdateMs = now;
 		Handler uiHandler = handler;
 		if (uiHandler != null) uiHandler.post(() -> {
 			if (receiveLevelView != null) receiveLevelView.setLevel(level);
+			if (receiveSignalView != null) receiveSignalView.setLevel(signalLevel);
 		});
 	}
 
@@ -1677,12 +1695,21 @@ public class MainActivity extends AppCompatActivity {
 		installChatScrollChrome();
 		setChatChromeVisible(true);
 		AppUpdater.cleanupAfterSuccessfulInstall(this);
-		receiveLevelView = new ReceiveLevelView(this);
-		LinearLayout.LayoutParams meterParams = new LinearLayout.LayoutParams(
-				ViewGroup.LayoutParams.MATCH_PARENT, (int)(8 * getResources().getDisplayMetrics().density));
-			meterParams.topMargin = (int)(3 * getResources().getDisplayMetrics().density);
-			meterParams.bottomMargin = (int)(8 * getResources().getDisplayMetrics().density);
-		((LinearLayout) binding.getRoot()).addView(receiveLevelView, 0, meterParams);
+		receiveLevelView = new ReceiveLevelView(this, getString(R.string.audio_level_meter));
+		receiveSignalView = new ReceiveLevelView(this, getString(R.string.receive_signal_meter));
+		LinearLayout meterRow = new LinearLayout(this);
+		meterRow.setOrientation(LinearLayout.HORIZONTAL);
+		meterRow.setGravity(Gravity.CENTER_VERTICAL);
+		LinearLayout.LayoutParams firstMeterParams = new LinearLayout.LayoutParams(0,
+				(int)(26 * getResources().getDisplayMetrics().density), 1f);
+		firstMeterParams.topMargin = (int)(3 * getResources().getDisplayMetrics().density);
+		firstMeterParams.bottomMargin = (int)(8 * getResources().getDisplayMetrics().density);
+		meterRow.addView(receiveLevelView, firstMeterParams);
+		meterRow.addView(new View(this), new LinearLayout.LayoutParams((int)(10 * getResources().getDisplayMetrics().density), 1));
+		meterRow.addView(receiveSignalView, new LinearLayout.LayoutParams(0,
+				(int)(26 * getResources().getDisplayMetrics().density), 1f));
+		((LinearLayout) binding.getRoot()).addView(meterRow, 0,
+				new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 		if (getSupportActionBar() != null) {
 			ActionBar bar = getSupportActionBar();
 			LinearLayout header = new LinearLayout(this);
@@ -1998,8 +2025,49 @@ public class MainActivity extends AppCompatActivity {
 	}
 	private void transmitAvailability() {
 		if (!ensureCallSign()) return;
-		addLine(callSign.trim(), getString(R.string.availability_message, callSign.trim()));
+		String id = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
+		activeNetworkPings.put(id, System.currentTimeMillis());
+		while (activeNetworkPings.size() > 8) activeNetworkPings.remove(activeNetworkPings.keySet().iterator().next());
+		seenNetworkPings.add(id);
+		addLine(callSign.trim(), getString(R.string.sent_ping));
+		// Preserve legacy availability discovery, then run one bounded ping round.
 		transmitRawPayload("ORHELLO1|" + callSign.trim());
+		handler.postDelayed(() -> {
+			if (activeNetworkPings.containsKey(id)) transmitRawPayload("ORPING1|" + id + "|" + callSign.trim());
+		}, 1400L);
+		handler.postDelayed(() -> activeNetworkPings.remove(id), 30000L);
+	}
+
+	private void handleNetworkPing(String sender, String wire) {
+		String[] parts = wire.split("\\|", 3);
+		if (parts.length != 3 || !parts[1].matches("[A-Fa-f0-9]{8}")
+				|| !parts[2].trim().equalsIgnoreCase(sender) || sender.equalsIgnoreCase(callSign)) return;
+		String id = parts[1].toUpperCase(Locale.ROOT);
+		if (!seenNetworkPings.add(id)) return;
+		while (seenNetworkPings.size() > 128) seenNetworkPings.remove(seenNetworkPings.iterator().next());
+		addPartner(sender);
+		handler.postDelayed(() -> sendNetworkPong(id, 0), 2000L + pingRandom.nextInt(13001));
+	}
+
+	private void sendNetworkPong(String id, int attempt) {
+		if (attempt >= 12 || callSign == null || callSign.trim().isEmpty()) return;
+		boolean busy = pttActive || (audioTrack != null && audioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING);
+		if (busy) {
+			handler.postDelayed(() -> sendNetworkPong(id, attempt + 1), 1200L + pingRandom.nextInt(1800));
+			return;
+		}
+		transmitRawPayload("ORPONG1|" + id + "|" + callSign.trim());
+	}
+
+	private void handleNetworkPong(String sender, String wire) {
+		String[] parts = wire.split("\\|", 3);
+		if (parts.length != 3 || !parts[1].matches("[A-Fa-f0-9]{8}")
+				|| !parts[2].trim().equalsIgnoreCase(sender)) return;
+		String id = parts[1].toUpperCase(Locale.ROOT);
+		Long startedAt = activeNetworkPings.get(id);
+		if (startedAt == null || System.currentTimeMillis() - startedAt > 30000L) return;
+		addPartner(sender);
+		addLine(sender, getString(R.string.ping_response));
 	}
 	private void resendLastGroupMessage(String requester) {
 		long now = System.currentTimeMillis();
