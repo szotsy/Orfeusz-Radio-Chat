@@ -191,7 +191,14 @@ public class MainActivity extends AppCompatActivity {
 				latestIndex--;
 			}
 			isLatestRealMessage = position == latestIndex;
-			boolean showResendHint = false;
+			boolean decodingFailedItem = false;
+			if (!item.startsWith(DATE_MARKER) && !item.startsWith(OUTGOING_MARKER)) {
+				String[] failedLines = item.split("\\n", 2);
+				String[] failedHeader = failedLines[0].split(" - ", 3);
+				decodingFailedItem = failedHeader.length > 2
+						&& failedHeader[2].equals(getString(R.string.decoding_failed));
+			}
+			boolean showResendHint = decodingFailedItem;
 			if (isLatestRealMessage && item.startsWith(OUTGOING_MARKER)) {
 				String rawHint = item.substring(OUTGOING_MARKER.length());
 				if (rawHint.startsWith(DELIVERED_MARKER)) rawHint = rawHint.substring(DELIVERED_MARKER.length());
@@ -209,7 +216,7 @@ public class MainActivity extends AppCompatActivity {
 			if (resendHint != null) {
 				resendHint.setVisibility(showResendHint ? View.VISIBLE : View.GONE);
 				if (showResendHint) {
-					resendHint.setText(R.string.resend_hint);
+					resendHint.setText(decodingFailedItem ? R.string.decode_failed_hint : R.string.resend_hint);
 					Object tag = resendHint.getTag();
 					if (!(tag instanceof ObjectAnimator)) {
 						ObjectAnimator pulse = ObjectAnimator.ofFloat(resendHint, View.ALPHA, 0.45f, 1f);
@@ -262,6 +269,7 @@ public class MainActivity extends AppCompatActivity {
 			if (locationMessage) body = getString(outgoing ? R.string.location_sent : R.string.location_shared);
 			if (info.equals(getString(R.string.sent_ping)) || info.equals(getString(R.string.preamble_ping)))
 				body = getString(R.string.ping);
+			boolean decodingFailed = info.equals(getString(R.string.decoding_failed));
 
 			TextView meta = row.findViewById(R.id.message_meta);
 			LinearLayout gpsCard = row.findViewById(R.id.gps_card);
@@ -326,7 +334,8 @@ public class MainActivity extends AppCompatActivity {
 					gpsCard.setLayoutParams(gpsParams);
 				}
 			} else {
-				bubble.setBackgroundResource(outgoing ? R.drawable.bg_message_outgoing : R.drawable.bg_message_incoming);
+				bubble.setBackgroundResource(decodingFailed ? R.drawable.bg_message_decode_failed
+						: (outgoing ? R.drawable.bg_message_outgoing : R.drawable.bg_message_incoming));
 				int horizontalPadding = (int) (14f * density);
 				int topPadding = (int) (10f * density);
 				int bottomPadding = (int) (11f * density);
@@ -343,8 +352,9 @@ public class MainActivity extends AppCompatActivity {
 			}
 			meta.setTextColor(locationMessage ? getColor(R.color.or_green) :
 				(outgoing ? getColor(R.color.or_outgoing_meta) : getColor(R.color.message_incoming_meta)));
-			int textBackground = outgoing ? Color.rgb(105, 240, 46) : Color.rgb(48, 56, 61);
-			text.setTextColor(contrastingTextColor(textBackground));
+			int textBackground = decodingFailed ? Color.rgb(198, 40, 40)
+					: (outgoing ? Color.rgb(105, 240, 46) : Color.rgb(48, 56, 61));
+			text.setTextColor(decodingFailed ? Color.WHITE : contrastingTextColor(textBackground));
 			return row;
 		}
 	}
@@ -1044,7 +1054,8 @@ public class MainActivity extends AppCompatActivity {
 
 	private void addLine(String call, String info) {
 		addString(getString(R.string.title_line, currentTime(), call, info), isOutgoingInfo(info));
-		if (!isOutgoingInfo(info) && (info.equals(getString(R.string.preamble_ping)) || info.equals(getString(R.string.received)))) notifyForMessage();
+		if (!isOutgoingInfo(info) && (info.equals(getString(R.string.preamble_ping))
+				|| info.equals(getString(R.string.received)) || info.equals(getString(R.string.decoding_failed)))) notifyForMessage();
 	}
 
 	private void addMessage(String call, String info, String mesg) {
@@ -1794,9 +1805,17 @@ public class MainActivity extends AppCompatActivity {
 				if (candidate == null || !candidate.startsWith(DATE_MARKER)) break;
 				latestMessage--;
 			}
-			if (position != latestMessage) return true;
-
 			String stored = privateMode ? privateDisplayMessages.get(position) : messages.getItem(position);
+			// A failed decode can request the sender to repeat their last transmission.
+			if (stored != null && !stored.startsWith(OUTGOING_MARKER) && !stored.startsWith(DATE_MARKER)) {
+				String[] failedLines = stored.split("\\n", 2);
+				String[] failedHeader = failedLines[0].split(" - ", 3);
+				if (failedHeader.length > 2 && failedHeader[2].equals(getString(R.string.decoding_failed))) {
+					if (ensureCallSign()) transmitMessage(getString(R.string.decode_retry_request));
+					return true;
+				}
+			}
+			if (position != latestMessage) return true;
 			// Only our own latest message can be resent.
 			if (stored == null || !stored.startsWith(OUTGOING_MARKER)) return true;
 			String raw = stored.substring(OUTGOING_MARKER.length());
