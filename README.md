@@ -1,6 +1,6 @@
 # Orfeusz Radio Chat
 
-[English version](README_EN.md)
+[English version](README.en.md) · [🌐 Project website](https://szotsy.github.io/Orfeusz-Radio-Chat/)
 
 **Rádiós szöveges üzenetküldés és GPS-pozíció-megosztás Androidra.**
 
