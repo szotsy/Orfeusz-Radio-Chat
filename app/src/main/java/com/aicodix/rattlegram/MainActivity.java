@@ -1151,7 +1151,7 @@ public class MainActivity extends AppCompatActivity {
 			pttActive = true;
 			recorder.startRecording();
 			track.play();
-			binding.pttButton.setText(R.string.ptt_transmitting);
+			binding.pttButton.setIconResource(R.drawable.or_ptt_mic_active);
 			binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffc62828));
 			setStatus(getString(R.string.ptt_transmitting));
 			final AudioRecord input = recorder;
@@ -1193,7 +1193,7 @@ public class MainActivity extends AppCompatActivity {
 					runOnUiThread(() -> {
 						pttActive = false;
 						if (binding != null) {
-							binding.pttButton.setText("🎙");
+							binding.pttButton.setIconResource(R.drawable.or_ptt_mic);
 							binding.pttButton.setContentDescription(getString(R.string.ptt_hold_to_talk));
 							binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.or_surface_high)));
 							startListening();
@@ -1208,7 +1208,7 @@ public class MainActivity extends AppCompatActivity {
 			pttTrack = null;
 			if (recorder != null) { try { recorder.release(); } catch (Exception ignored) { } }
 			if (track != null) { try { track.release(); } catch (Exception ignored) { } }
-			binding.pttButton.setText("🎙");
+			binding.pttButton.setIconResource(R.drawable.or_ptt_mic);
 			binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.or_surface_high)));
 			releasePttEffects();
 			startListening();
@@ -1237,7 +1237,7 @@ public class MainActivity extends AppCompatActivity {
 			catch (IllegalStateException ignored) { }
 		}
 		if (binding != null) {
-			binding.pttButton.setText("🎙");
+			binding.pttButton.setIconResource(R.drawable.or_ptt_mic);
 			binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.or_surface_high)));
 		}
 	}
@@ -1714,7 +1714,7 @@ public class MainActivity extends AppCompatActivity {
 			}
 			return true;
 		});
-		binding.pttButton.setText("🎙");
+		binding.pttButton.setIconResource(R.drawable.or_ptt_mic);
 		binding.pttButton.setOnClickListener(v -> { /* Press-and-hold is handled by the touch listener. */ });
 		binding.deleteMessagesButton.setOnClickListener(v -> deleteMessages());
 		TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(binding.callsignInput, 9, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
