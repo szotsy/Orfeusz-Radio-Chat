@@ -54,6 +54,8 @@ struct DecoderInterface {
 
 	virtual int fetch(uint8_t *) = 0;
 
+	virtual float quality() const = 0;
+
 	virtual int rate() = 0;
 
 	virtual void ultrasonic(bool) = 0;
@@ -350,7 +352,7 @@ public:
 		base37(call, staged_call, 9);
 	}
 
-	float quality() const {
+	float quality() const final {
 		return packet_precision_count > 0 ? packet_precision_sum / packet_precision_count : 0.0f;
 	}
 
