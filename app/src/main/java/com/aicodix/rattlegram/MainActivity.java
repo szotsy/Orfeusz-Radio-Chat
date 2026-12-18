@@ -270,6 +270,7 @@ public class MainActivity extends AppCompatActivity {
 			if (info.equals(getString(R.string.sent_ping)) || info.equals(getString(R.string.preamble_ping)))
 				body = getString(R.string.ping);
 			boolean decodingFailed = info.equals(getString(R.string.decoding_failed));
+			boolean gpsRequestNotice = info.startsWith(getString(R.string.gps_request_notice_prefix));
 
 			TextView meta = row.findViewById(R.id.message_meta);
 			LinearLayout gpsCard = row.findViewById(R.id.gps_card);
@@ -334,8 +335,9 @@ public class MainActivity extends AppCompatActivity {
 					gpsCard.setLayoutParams(gpsParams);
 				}
 			} else {
-				bubble.setBackgroundResource(decodingFailed ? R.drawable.bg_message_decode_failed
-						: (outgoing ? R.drawable.bg_message_outgoing : R.drawable.bg_message_incoming));
+				bubble.setBackgroundResource(gpsRequestNotice ? R.drawable.bg_message_gps_request
+						: (decodingFailed ? R.drawable.bg_message_decode_failed
+						: (outgoing ? R.drawable.bg_message_outgoing : R.drawable.bg_message_incoming)));
 				int horizontalPadding = (int) (14f * density);
 				int topPadding = (int) (10f * density);
 				int bottomPadding = (int) (11f * density);
@@ -354,7 +356,7 @@ public class MainActivity extends AppCompatActivity {
 				(outgoing ? getColor(R.color.or_outgoing_meta) : getColor(R.color.message_incoming_meta)));
 			int textBackground = decodingFailed ? Color.rgb(198, 40, 40)
 					: (outgoing ? Color.rgb(105, 240, 46) : Color.rgb(48, 56, 61));
-			text.setTextColor(decodingFailed ? Color.WHITE : contrastingTextColor(textBackground));
+			text.setTextColor((decodingFailed || gpsRequestNotice) ? Color.WHITE : contrastingTextColor(textBackground));
 			return row;
 		}
 	}
@@ -433,6 +435,7 @@ public class MainActivity extends AppCompatActivity {
 	private static final int ROUTE_INTERNAL = 2;
 	private int audioRouteMode = ROUTE_AUTO;
 	private boolean messageSoundEnabled = true;
+	private boolean gpsSharingEnabled = true;
 	private int noiseSymbols;
 	private int recordRate;
 	private int outputRate;
@@ -2046,6 +2049,9 @@ public class MainActivity extends AppCompatActivity {
 		if ("ORCTRL1|GPS|P".equals(parts[4])) {
 			handler.postDelayed(() -> {
 				transmitRawPayload("ORMSG1|A|" + parts[3]);
+				boolean sharingAllowed = getPreferences(Context.MODE_PRIVATE).getBoolean("or_gps_sharing_enabled", true);
+				if (!sharingAllowed) return;
+				addLine(sender, getString(R.string.gps_request_notice, sender));
 				try {
 					if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
 							&& ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return;
@@ -2447,6 +2453,15 @@ public class MainActivity extends AppCompatActivity {
 		dialog.show();
 	}
 
+	private void showGpsSharingSetting() {
+		boolean enabled = getPreferences(Context.MODE_PRIVATE).getBoolean("or_gps_sharing_enabled", true);
+		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
+				.setTitle(R.string.gps_sharing_title)
+				.setMultiChoiceItems(new String[]{getString(R.string.gps_sharing_enabled)}, new boolean[]{enabled}, (dialog, which, checked) -> {
+					getPreferences(Context.MODE_PRIVATE).edit().putBoolean("or_gps_sharing_enabled", checked).apply();
+				}).setPositiveButton(R.string.okay, null).show();
+	}
+
 	private void showAudioSettingsMenu() {
 		String[] rows = {getString(R.string.input), getString(R.string.output), getString(R.string.audio_route)};
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
@@ -2612,6 +2627,10 @@ public class MainActivity extends AppCompatActivity {
 		}
 		if (id == R.id.action_vibration_settings) {
 			showVibrationSettings();
+			return true;
+		}
+		if (id == R.id.action_gps_sharing) {
+			showGpsSharingSetting();
 			return true;
 		}
 		if (id == R.id.action_privacy_policy) {
