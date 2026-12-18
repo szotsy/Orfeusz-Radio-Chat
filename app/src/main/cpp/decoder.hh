@@ -101,7 +101,10 @@ class Decoder : public DecoderInterface {
 	DSP::LowPass2<float> lowpass;
 	DSP::Coeffs<window_length, float, true> window;
 	CODE::CRC<uint16_t> crc;
-	CODE::OrderedStatisticsDecoder<255, 71, 3> osd;
+	static const int header_list_size = 16;
+	CODE::OrderedStatisticsListDecoder<255, 71, 3, header_list_size> osd;
+	uint8_t header_candidates[header_list_size * ((pre_seq_len + 7) / 8)];
+	int header_ranks[header_list_size];
 	PolarDecoder<code_type> polar;
 	cmplx temp[extended_length], freq[symbol_length], prev[pay_car_cnt], cons[pay_car_cnt];
 	float power[spectrum_width]{}, index[pay_car_cnt]{}, phase[pay_car_cnt]{};
@@ -284,16 +287,25 @@ class Decoder : public DecoderInterface {
 			sum += norm(freq[bin(i - 1 + pre_seq_off)]);
 		for (int i = 0; i < pre_seq_len; ++i)
 			soft[i] = quantize<int8_t>(16.f, sum > 0 ? (freq[bin(i + pre_seq_off)] * conj(freq[bin(i - 1 + pre_seq_off)])).real() * pre_seq_len / sum : 0.f);
-		if (!osd(data, soft, generator))
-			return STATUS_FAIL;
+		osd(header_ranks, header_candidates, soft, generator);
+		bool header_valid = false;
 		uint64_t md = 0;
-		for (int i = 0; i < 55; ++i)
-			md |= (uint64_t) CODE::get_be_bit(data, i) << i;
-		uint16_t cs = 0;
-		for (int i = 0; i < 16; ++i)
-			cs |= (uint16_t) CODE::get_be_bit(data, i + 55) << i;
-		crc.reset();
-		if (crc(md << 9) != cs)
+		for (int candidate = 0; candidate < header_list_size && !header_valid; ++candidate) {
+			const uint8_t *candidate_data = header_candidates + candidate * ((pre_seq_len + 7) / 8);
+			uint64_t candidate_md = 0;
+			for (int i = 0; i < 55; ++i)
+				candidate_md |= (uint64_t) CODE::get_be_bit(candidate_data, i) << i;
+			uint16_t candidate_cs = 0;
+			for (int i = 0; i < 16; ++i)
+				candidate_cs |= (uint16_t) CODE::get_be_bit(candidate_data, i + 55) << i;
+			crc.reset();
+			if (crc(candidate_md << 9) == candidate_cs) {
+				md = candidate_md;
+				std::memcpy(data, candidate_data, sizeof(data));
+				header_valid = true;
+			}
+		}
+		if (!header_valid)
 			return STATUS_FAIL;
 		staged_mode = md & 255;
 		staged_call = md >> 8;
