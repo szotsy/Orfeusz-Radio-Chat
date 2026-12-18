@@ -117,6 +117,7 @@ public class MainActivity extends AppCompatActivity {
 	private static final String DELIVERED_MARKER = "[[OR_DELIVERED]]";
 	private static final String DATE_MARKER = "[[OR_DATE]]";
 	private static final String LOCATION_MARKER = "[[OR_LOC:";
+	private static final String QUALITY_MARKER = "[[OR_Q:";
 	private static final String LOCATION_PAYLOAD_PREFIX = "ORLOC1|";
 	private static final int LOCATION_PERMISSION_REQUEST = 42;
 	private LocationManager locationManager;
@@ -187,6 +188,15 @@ public class MainActivity extends AppCompatActivity {
 				
 			String item = getItem(position);
 			if (item == null) item = "";
+			String messageQuality = null;
+			int qualityStart = item.indexOf(QUALITY_MARKER);
+			if (qualityStart >= 0) {
+				int qualityEnd = item.indexOf("]]", qualityStart);
+				if (qualityEnd > qualityStart) {
+					messageQuality = item.substring(qualityStart + QUALITY_MARKER.length(), qualityEnd);
+					item = item.substring(0, qualityStart) + item.substring(qualityEnd + 2);
+				}
+			}
 			TextView resendHint = row.findViewById(R.id.message_resend_hint);
 			boolean isLatestRealMessage = true;
 			int latestIndex = getCount() - 1;
@@ -324,7 +334,14 @@ public class MainActivity extends AppCompatActivity {
 			if (gpsSenderView != null && locationMessage) gpsSenderView.setText(sender + (clock.isEmpty() ? "" : "  •  " + clock));
 			String metaText = locationMessage ? (sender + "  •  " + clock) :
 				(outgoing ? clock : (clock.isEmpty() ? sender : clock + "  •  " + sender));
-			meta.setText(metaText);
+			if (messageQuality != null && (messageQuality.equals("G") || messageQuality.equals("Y") || messageQuality.equals("R"))) {
+				android.text.SpannableString headerText = new android.text.SpannableString(metaText + "  ●");
+				int dotColor = messageQuality.equals("G") ? Color.rgb(76, 220, 95)
+						: (messageQuality.equals("Y") ? Color.rgb(255, 193, 7) : Color.rgb(244, 67, 54));
+				headerText.setSpan(new android.text.style.ForegroundColorSpan(dotColor),
+						metaText.length() + 2, headerText.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+				meta.setText(headerText);
+			} else meta.setText(metaText);
 			meta.setVisibility(locationMessage || metaText.isEmpty() ? View.GONE : View.VISIBLE);
 			text.setText(body);
 			// Automatically detect web addresses in every message, including private chats.
@@ -376,7 +393,6 @@ public class MainActivity extends AppCompatActivity {
 	private final int sampleSize = 2;
 
 	private ReceiveLevelView receiveLevelView;
-	private ReceiveLevelView receiveSignalView;
 	private long lastReceiveMeterUpdateMs;
 	private View voiceWarningView;
 	private int speechLikeFrames;
@@ -539,6 +555,8 @@ public class MainActivity extends AppCompatActivity {
 
 	private native int fetchDecoder(byte[] payload);
 
+	private native float fetchDecoderQuality();
+
 	private native boolean createDecoder(int sampleRate);
 
 	private native void ultrasonicDecoder(boolean enabled);
@@ -609,10 +627,11 @@ public class MainActivity extends AppCompatActivity {
 					int result = fetchDecoder(payload);
 					if (result < 0) {
 						final String failedSender = new String(stagedCall).trim();
-						handler.post(() -> addLine(failedSender, getString(R.string.decoding_failed)));
+						handler.post(() -> addLine(failedSender, getString(R.string.decoding_failed), "R"));
 					} else {
 						final String receivedSender = new String(stagedCall).trim();
 						final String receivedText = new String(payload, StandardCharsets.UTF_8).trim();
+						final String receivedQuality = qualityColor(fetchDecoderQuality());
 						handler.post(() -> {
 							if (!callSign.isEmpty() && receivedSender.equalsIgnoreCase(callSign)) {
 								addLine(receivedSender, getString(R.string.message_forwarded));
@@ -632,7 +651,7 @@ public class MainActivity extends AppCompatActivity {
 								displayReceivedLocation(receivedSender, receivedText);
 							} else {
 								addPartner(receivedSender);
-								addMessage(receivedSender, getString(R.string.received), receivedText);
+								addMessage(receivedSender, getString(R.string.received), receivedText, receivedQuality);
 							}
 						});
 					}
@@ -825,25 +844,24 @@ public class MainActivity extends AppCompatActivity {
 	private void updateReceiveLevel(short[] samples) {
 		if (samples == null || samples.length == 0) return;
 		int peak = 0;
-		double squareSum = 0.0;
 		for (short sample : samples) {
 			int amplitude = Math.abs((int) sample);
 			if (amplitude > peak) peak = amplitude;
-			squareSum += (double) sample * sample;
 		}
 		float level = peak / 32768f;
-		double rms = Math.sqrt(squareSum / samples.length);
-		double dbfs = 20.0 * Math.log10(Math.max(1.0, rms) / 32768.0);
-		// Audio-input estimate only; this is not a hardware RF RSSI reading.
-		float signalLevel = (float) Math.max(0.0, Math.min(1.0, (dbfs + 60.0) / 60.0));
 		long now = android.os.SystemClock.uptimeMillis();
 		if (now - lastReceiveMeterUpdateMs < 80L) return;
 		lastReceiveMeterUpdateMs = now;
 		Handler uiHandler = handler;
 		if (uiHandler != null) uiHandler.post(() -> {
 			if (receiveLevelView != null) receiveLevelView.setLevel(level);
-			if (receiveSignalView != null) receiveSignalView.setLevel(signalLevel);
 		});
+	}
+
+	private String qualityColor(float precisionRatio) {
+		if (!Float.isFinite(precisionRatio) || precisionRatio <= 0f) return "R";
+		double snrDb = 10.0 * Math.log10(precisionRatio);
+		return snrDb >= 12.0 ? "G" : (snrDb >= 6.0 ? "Y" : "R");
 	}
 
 	private void setStatus(String str, boolean tmp) { }
@@ -1082,13 +1100,21 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void addLine(String call, String info) {
-		addString(getString(R.string.title_line, currentTime(), call, info), isOutgoingInfo(info));
+		addLine(call, info, null);
+	}
+
+	private void addLine(String call, String info, String quality) {
+		addString(getString(R.string.title_line, currentTime(), call, info), isOutgoingInfo(info), quality);
 		if (!isOutgoingInfo(info) && (info.equals(getString(R.string.preamble_ping))
 				|| info.equals(getString(R.string.received)))) notifyForMessage();
 	}
 
 	private void addMessage(String call, String info, String mesg) {
-		addString(getString(R.string.title_message, currentTime(), call, info, mesg), isOutgoingInfo(info));
+		addMessage(call, info, mesg, null);
+	}
+
+	private void addMessage(String call, String info, String mesg, String quality) {
+		addString(getString(R.string.title_message, currentTime(), call, info, mesg), isOutgoingInfo(info), quality);
 		if (!isOutgoingInfo(info)) notifyForMessage();
 	}
 
@@ -1098,6 +1124,10 @@ public class MainActivity extends AppCompatActivity {
 
 	private String currentDateLabel() { return new SimpleDateFormat("yyyy. MMMM d. EEEE", new Locale("hu", "HU")).format(new Date()); }
 	private void addString(String str, boolean outgoing) {
+		addString(str, outgoing, null);
+	}
+
+	private void addString(String str, boolean outgoing, String quality) {
 		String today = currentDateLabel();
 		String lastDate = "";
 		for (int i = messages.getCount() - 1; i >= 0; i--) {
@@ -1107,7 +1137,7 @@ public class MainActivity extends AppCompatActivity {
 		if (!today.equals(lastDate)) messages.add(DATE_MARKER + today);
 		int count = 100;
 		while (messages.getCount() > count - 2) messages.remove(messages.getItem(0));
-		messages.add((outgoing ? OUTGOING_MARKER : "") + str);
+		messages.add((outgoing ? OUTGOING_MARKER : "") + qualityPrefix(quality) + str);
 		if (outgoing && !str.startsWith(LOCATION_MARKER)) {
 			getPreferences(Context.MODE_PRIVATE).edit().putLong("or_last_group_outgoing_at", System.currentTimeMillis()).apply();
 			scheduleResendHint();
@@ -1122,6 +1152,10 @@ public class MainActivity extends AppCompatActivity {
 				if (lastPosition >= 0) binding.messages.setSelection(lastPosition);
 			});
 		}
+	}
+
+	private String qualityPrefix(String quality) {
+		return quality == null ? "" : QUALITY_MARKER + quality + "]]";
 	}
 
 	private void startPttTransmission() {
@@ -1696,18 +1730,15 @@ public class MainActivity extends AppCompatActivity {
 		setChatChromeVisible(true);
 		AppUpdater.cleanupAfterSuccessfulInstall(this);
 		receiveLevelView = new ReceiveLevelView(this, getString(R.string.audio_level_meter));
-		receiveSignalView = new ReceiveLevelView(this, getString(R.string.receive_signal_meter));
 		LinearLayout meterRow = new LinearLayout(this);
 		meterRow.setOrientation(LinearLayout.HORIZONTAL);
 		meterRow.setGravity(Gravity.CENTER_VERTICAL);
-		LinearLayout.LayoutParams firstMeterParams = new LinearLayout.LayoutParams(0,
-				(int)(26 * getResources().getDisplayMetrics().density), 1f);
-		firstMeterParams.topMargin = (int)(3 * getResources().getDisplayMetrics().density);
-		firstMeterParams.bottomMargin = (int)(8 * getResources().getDisplayMetrics().density);
-		meterRow.addView(receiveLevelView, firstMeterParams);
-		meterRow.addView(new View(this), new LinearLayout.LayoutParams((int)(10 * getResources().getDisplayMetrics().density), 1));
-		meterRow.addView(receiveSignalView, new LinearLayout.LayoutParams(0,
-				(int)(26 * getResources().getDisplayMetrics().density), 1f));
+		LinearLayout.LayoutParams meterParams = new LinearLayout.LayoutParams(
+				ViewGroup.LayoutParams.MATCH_PARENT,
+				(int)(26 * getResources().getDisplayMetrics().density));
+		meterParams.topMargin = (int)(3 * getResources().getDisplayMetrics().density);
+		meterParams.bottomMargin = (int)(8 * getResources().getDisplayMetrics().density);
+		meterRow.addView(receiveLevelView, meterParams);
 		((LinearLayout) binding.getRoot()).addView(meterRow, 0,
 				new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 		if (getSupportActionBar() != null) {
@@ -2007,8 +2038,12 @@ public class MainActivity extends AppCompatActivity {
 		scheduleConversationArchiveSave();
 	}
 	private String encodePrivateItem(String direction, String id, String body, String state) {
+		return encodePrivateItem(direction, id, body, state, null);
+	}
+	private String encodePrivateItem(String direction, String id, String body, String state, String quality) {
 		String encoded = android.util.Base64.encodeToString(body.getBytes(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
-		return direction + "|" + id + "|" + encoded + "|" + state + "|" + new SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(new Date());
+		String item = direction + "|" + id + "|" + encoded + "|" + state + "|" + new SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(new Date());
+		return quality == null ? item : item + "|" + quality;
 	}
 	private String decodePrivateBody(String item) {
 		try { String[] parts = item.split("\\|", 4); return new String(android.util.Base64.decode(parts[2], android.util.Base64.NO_WRAP), StandardCharsets.UTF_8); }
@@ -2169,7 +2204,7 @@ public class MainActivity extends AppCompatActivity {
 			if (existing.length > 1 && existing[1].equals(parts[3])) { duplicate = true; break; }
 		}
 		if (!duplicate) {
-			saved.add(encodePrivateItem("I", parts[3], parts[4], "received"));
+			saved.add(encodePrivateItem("I", parts[3], parts[4], "received", receivedQuality));
 			savePrivateMessages(sender, saved);
 		}
 		if (activePrivatePartner == null || !sender.equalsIgnoreCase(activePrivatePartner)) openPrivateChat(sender);
@@ -2182,9 +2217,11 @@ public class MainActivity extends AppCompatActivity {
 		if (parts.length != 3) return;
 		List<String> saved = loadPrivateMessages(sender);
 		for (int i = 0; i < saved.size(); i++) {
-			String[] item = saved.get(i).split("\\|", 4);
-			if (item.length == 4 && item[0].equals("O") && item[1].equals(parts[2]))
-				saved.set(i, item[0] + "|" + item[1] + "|" + item[2] + "|delivered");
+			String[] item = saved.get(i).split("\\|", 6);
+			if (item.length >= 4 && item[0].equals("O") && item[1].equals(parts[2]))
+				saved.set(i, item[0] + "|" + item[1] + "|" + item[2] + "|delivered"
+						+ (item.length >= 5 ? "|" + item[4] : "")
+						+ (item.length >= 6 ? "|" + item[5] : ""));
 		}
 		savePrivateMessages(sender, saved);
 		if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
@@ -2439,7 +2476,9 @@ public class MainActivity extends AppCompatActivity {
 			String sender = parts[0].equals("O") ? (callSign == null ? "" : callSign.trim()) : activePrivatePartner;
 			String entry = getString(R.string.title_message, "", sender,
 					parts[0].equals("O") ? getString(R.string.transmitted) : getString(R.string.received), decodePrivateBody(item));
-			privateDisplayMessages.add((parts[0].equals("O") ? OUTGOING_MARKER + (parts.length == 4 && parts[3].equals("delivered") ? DELIVERED_MARKER : "") : "") + entry);
+			String quality = parts.length >= 6 ? parts[5] : null;
+			privateDisplayMessages.add((parts[0].equals("O") ? OUTGOING_MARKER + (parts.length >= 4 && parts[3].equals("delivered") ? DELIVERED_MARKER : "") : "")
+					+ qualityPrefix(quality) + entry);
 		}
 		if (privateMessageAdapter != null) privateMessageAdapter.notifyDataSetChanged();
 		scrollChatToLatest();

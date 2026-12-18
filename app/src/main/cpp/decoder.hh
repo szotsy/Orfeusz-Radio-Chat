@@ -110,6 +110,8 @@ class Decoder : public DecoderInterface {
 	int8_t soft[pre_seq_len];
 	uint8_t data[(pre_seq_len + 7) / 8];
 	int symbol_number = symbol_count;
+	float packet_precision_sum = 0.0f;
+	int packet_precision_count = 0;
 	int symbol_position = search_position + extended_length;
 	int stored_position = 0;
 	int staged_position = 0;
@@ -264,6 +266,8 @@ class Decoder : public DecoderInterface {
 	// fading channels, quantize() caps the slope
 	void demap() {
 		float pre = precision();
+		packet_precision_sum += pre;
+		++packet_precision_count;
 		for (int i = 0; i < pay_car_cnt; ++i)
 			mod_soft(code + mod_bits * (symbol_number * pay_car_cnt + i), cons[i], 300 * pre);
 	}
@@ -346,6 +350,10 @@ public:
 		base37(call, staged_call, 9);
 	}
 
+	float quality() const {
+		return packet_precision_count > 0 ? packet_precision_sum / packet_precision_count : 0.0f;
+	}
+
 	int fetch(uint8_t *payload) final {
 		const uint32_t *frozen_bits;
 		int data_bits;
@@ -412,6 +420,8 @@ public:
 				osc.omega(-staged_cfo_rad);
 				symbol_position = staged_position;
 				symbol_number = -1;
+				packet_precision_sum = 0.0f;
+				packet_precision_count = 0;
 				status = STATUS_SYNC;
 			}
 		}

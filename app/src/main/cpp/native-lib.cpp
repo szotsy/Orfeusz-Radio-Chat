@@ -149,6 +149,13 @@ Java_com_aicodix_rattlegram_MainActivity_createDecoder(
 	return decoder != nullptr;
 }
 
+extern "C" JNIEXPORT jfloat JNICALL
+Java_com_aicodix_rattlegram_MainActivity_fetchDecoderQuality(
+	JNIEnv *,
+	jobject) {
+	return decoder ? decoder->quality() : 0.0f;
+}
+
 extern "C" JNIEXPORT jint JNICALL
 Java_com_aicodix_rattlegram_MainActivity_fetchDecoder(
 	JNIEnv *env,
