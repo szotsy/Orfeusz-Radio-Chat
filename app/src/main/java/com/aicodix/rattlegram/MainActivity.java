@@ -154,6 +154,7 @@ public class MainActivity extends AppCompatActivity {
 	};
 	private void scheduleResendHint() {
 		resendHintHandler.removeCallbacks(resendHintRunnable);
+		voiceWarningHandler.removeCallbacks(hideVoiceWarning);
 		resendHintHandler.postDelayed(resendHintRunnable, RESEND_HINT_DELAY_MS);
 	}
 
@@ -353,6 +354,15 @@ public class MainActivity extends AppCompatActivity {
 
 	private ReceiveLevelView receiveLevelView;
 	private long lastReceiveMeterUpdateMs;
+	private TextView voiceWarningView;
+	private int speechLikeFrames;
+	private int speechWindowFrames;
+	private int speechWindowHead;
+	private final boolean[] speechWindow = new boolean[10];
+	private long lastSpeechDetectionMs;
+	private final Handler voiceWarningHandler = new Handler(Looper.getMainLooper());
+	private final Runnable hideVoiceWarning = () -> { if (voiceWarningView != null) voiceWarningView.setVisibility(View.GONE); };
+
 
 	private class ReceiveLevelView extends View {
 		private final android.graphics.Paint meterPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -514,6 +524,7 @@ public class MainActivity extends AppCompatActivity {
 				}
 				samplesRead += count;
 			}
+			updateSpeechWarning(recordBuffer);
 			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
 				updateReceiveLevel(recordBuffer);
 				return;
@@ -580,6 +591,86 @@ public class MainActivity extends AppCompatActivity {
 			}
 		}
 	};
+
+	private boolean looksLikeSpeech(short[] samples) {
+		if (samples == null || samples.length < 256) return false;
+		long sumSquares = 0L;
+		int crossings = 0;
+		short previous = samples[0];
+		for (short sample : samples) {
+			sumSquares += (long) sample * sample;
+			if ((sample >= 0) != (previous >= 0)) crossings++;
+			previous = sample;
+		}
+		double rms = Math.sqrt((double) sumSquares / samples.length);
+		if (rms < 260.0 || rms > 28000.0) return false;
+		int n = 1;
+		while (n < samples.length && n < 2048) n <<= 1;
+		double[] re = new double[n];
+		double[] im = new double[n];
+		for (int i = 0; i < samples.length; i++) {
+			double window = 0.5 - 0.5 * Math.cos(2.0 * Math.PI * i / Math.max(1, samples.length - 1));
+			re[i] = samples[i] * window;
+		}
+		for (int i = 1, j = 0; i < n; i++) {
+			int bit = n >> 1;
+			for (; (j & bit) != 0; bit >>= 1) j ^= bit;
+			j ^= bit;
+			if (i < j) { double t = re[i]; re[i] = re[j]; re[j] = t; }
+		}
+		for (int len = 2; len <= n; len <<= 1) {
+			double angle = -2.0 * Math.PI / len;
+			double wr0 = Math.cos(angle), wi0 = Math.sin(angle);
+			for (int base = 0; base < n; base += len) {
+				double wr = 1.0, wi = 0.0;
+				for (int k = 0; k < len / 2; k++) {
+					int even = base + k, odd = even + len / 2;
+					double tr = wr * re[odd] - wi * im[odd];
+					double ti = wr * im[odd] + wi * re[odd];
+					re[odd] = re[even] - tr; im[odd] = im[even] - ti;
+					re[even] += tr; im[even] += ti;
+					double nextWr = wr * wr0 - wi * wi0;
+					wi = wr * wi0 + wi * wr0; wr = nextWr;
+				}
+			}
+		}
+		int low = Math.max(1, (int) (250.0 * n / recordRate));
+		int high = Math.min(n / 2, (int) (3500.0 * n / recordRate));
+		double logPower = 0.0, totalPower = 0.0;
+		int bins = 0;
+		for (int k = low; k <= high; k++) {
+			double power = re[k] * re[k] + im[k] * im[k] + 1.0;
+			logPower += Math.log(power);
+			totalPower += power;
+			bins++;
+		}
+		if (bins == 0 || totalPower <= 0.0) return false;
+		double flatness = Math.exp(logPower / bins) / (totalPower / bins);
+		double zeroCrossingRate = (double) crossings / samples.length;
+		// Speech is typically voiced/structured and changes over time; the modem's
+		// multicarrier waveform is comparatively noise-like and spectrally dense.
+		return flatness < 0.24 && zeroCrossingRate > 0.008 && zeroCrossingRate < 0.28;
+	}
+
+	private void updateSpeechWarning(short[] samples) {
+		boolean candidate = looksLikeSpeech(samples);
+		speechWindow[speechWindowHead] = candidate;
+		speechWindowHead = (speechWindowHead + 1) % speechWindow.length;
+		speechWindowFrames = Math.min(speechWindowFrames + 1, speechWindow.length);
+		speechLikeFrames = 0;
+		for (int i = 0; i < speechWindowFrames; i++) if (speechWindow[i]) speechLikeFrames++;
+		long now = android.os.SystemClock.uptimeMillis();
+		if (speechWindowFrames >= 10 && speechLikeFrames >= 7) {
+			lastSpeechDetectionMs = now;
+			voiceWarningHandler.removeCallbacks(hideVoiceWarning);
+			if (voiceWarningView != null && voiceWarningView.getVisibility() != View.VISIBLE)
+				handler.post(() -> { if (voiceWarningView != null) voiceWarningView.setVisibility(View.VISIBLE); });
+		} else if (voiceWarningView != null && voiceWarningView.getVisibility() == View.VISIBLE
+				&& now - lastSpeechDetectionMs > 1200L) {
+			voiceWarningHandler.removeCallbacks(hideVoiceWarning);
+			voiceWarningHandler.postDelayed(hideVoiceWarning, 1200L);
+		}
+	}
 
 	private void updateReceiveLevel(short[] samples) {
 		if (samples == null || samples.length == 0) return;
@@ -1280,6 +1371,7 @@ public class MainActivity extends AppCompatActivity {
 		}
 		EdgeToEdge.enable(this);
 		binding = ActivityMainBinding.inflate(getLayoutInflater());
+		voiceWarningView = binding.voiceWarning;
 		handler = new Handler(getMainLooper());
 		setContentView(binding.getRoot());
 		installChatScrollChrome();
