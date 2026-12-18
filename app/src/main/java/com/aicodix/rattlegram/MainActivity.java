@@ -354,7 +354,7 @@ public class MainActivity extends AppCompatActivity {
 
 	private ReceiveLevelView receiveLevelView;
 	private long lastReceiveMeterUpdateMs;
-	private TextView voiceWarningView;
+	private View voiceWarningView;
 	private int speechLikeFrames;
 	private int speechWindowFrames;
 	private int speechWindowHead;
