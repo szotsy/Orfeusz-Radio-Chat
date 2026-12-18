@@ -1,8 +1,10 @@
 # Orfeusz Radio Chat
 
-[English version](README.en.md) · [🌐 Project website](https://szotsy.github.io/Orfeusz-Radio-Chat/)
+[🌐 **Hivatalos weboldal**](https://szotsy.github.io/Orfeusz-Radio-Chat/) · [⬇️ **Stabil kiadás letöltése (APK)**](https://github.com/szotsy/Orfeusz-Radio-Chat/releases) · [English version](README.en.md)
 
 **Rádiós szöveges üzenetküldés és GPS-pozíció-megosztás Androidra.**
+
+> **Ismerd meg az Orfeuszt!** A hivatalos weboldalon megtalálod a funkciók bemutatását, az alkalmazás képernyőképeit, a passzív VOX-kábel kapcsolási rajzát és a stabil Android-kiadás letöltését: **[szotsy.github.io/Orfeusz-Radio-Chat](https://szotsy.github.io/Orfeusz-Radio-Chat/)**.
 
 Az Orfeusz Radio Chat (OR) az eredeti [Rattlegram](https://github.com/aicodix/rattlegram) hangmodemre épülő, önálló Android-alkalmazás. A cél, hogy a hagyományos Rattlegram szöveges rádiós adatátvitelét praktikus rádiós kezelőfelülettel, háttérvétellel és helyzetmegosztással egészítse ki.
 
