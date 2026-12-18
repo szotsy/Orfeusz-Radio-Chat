@@ -156,4 +156,12 @@ Nur die decodierten Textnachrichten werden dauerhaft auf deinem Gerät gespeiche
     <string name="update_no_apk">Das neueste Release enthält keine APK-Datei.</string>
     <string name="update_install">Herunterladen und installieren</string>
     <string name="resend_hint">Keine Antwort? Zum erneuten Senden lange drücken.</string>
+
+    <string name="decode_failed_hint">Lange drücken, um eine erneute Übertragung anzufordern.</string>
+    <string name="decode_retry_request">Bitte sende deine letzte Nachricht erneut; die Dekodierung ist fehlgeschlagen.</string>
+    <string name="decode_retry_completed">%1$s hat eine erneute Übertragung angefordert · Nachricht erneut gesendet</string>
+    <string name="gps_sharing_title">GPS-Standortfreigabe</string>
+    <string name="gps_sharing_enabled">Anderen Operatoren erlauben, meinen GPS-Standort anzufordern</string>
+    <string name="gps_request_notice">%1$s hat deine GPS-Koordinaten angefordert</string>
+    <string name="gps_request_notice_match">hat deine GPS-Koordinaten angefordert</string>
 </resources>
