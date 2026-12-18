@@ -149,4 +149,12 @@
     <string name="update_no_apk">В последнем релизе отсутствует APK-файл.</string>
     <string name="update_install">Скачать и установить</string>
     <string name="resend_hint">Нет ответа? Нажмите и удерживайте, чтобы отправить повторно.</string>
+
+    <string name="decode_failed_hint">Нажмите и удерживайте, чтобы запросить повторную отправку.</string>
+    <string name="decode_retry_request">Пожалуйста, отправьте последнее сообщение ещё раз: декодирование не удалось.</string>
+    <string name="decode_retry_completed">%1$s запросил повторную отправку · сообщение отправлено повторно</string>
+    <string name="gps_sharing_title">Передача местоположения GPS</string>
+    <string name="gps_sharing_enabled">Разрешить другим операторам запрашивать моё местоположение GPS</string>
+    <string name="gps_request_notice">%1$s запросил ваши координаты GPS</string>
+    <string name="gps_request_notice_match">запросил ваши координаты GPS</string>
 </resources>
