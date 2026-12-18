@@ -2035,8 +2035,10 @@ public class MainActivity extends AppCompatActivity {
 		String[] parts = wire.split("\\|", 5);
 		if (parts.length != 5 || !parts[2].equalsIgnoreCase(callSign) || parts[3].isEmpty()) return;
 		if ("ORCTRL1|RESEND|P".equals(parts[4])) {
-			handler.postDelayed(() -> transmitRawPayload("ORMSG1|A|" + parts[3]), 250L);
-			resendLastPrivateMessage(sender);
+			handler.postDelayed(() -> {
+				transmitRawPayload("ORMSG1|A|" + parts[3]);
+				handler.postDelayed(() -> resendLastPrivateMessage(sender), 2500L);
+			}, 900L);
 			return;
 		}
 		addPartner(sender);
