@@ -1,5 +1,7 @@
 # Orfeusz Rattlegram
 
+[🌐 Project website](https://szotsy.github.io/Orfeusz-Radio-Chat/index-en.html) · [Magyar oldal](https://szotsy.github.io/Orfeusz-Radio-Chat/)
+
 **Android radio text messaging with GPS position sharing.**
 
 Orfeusz Rattlegram (OR) is an independent Android application built on the audio modem from the original [Rattlegram](https://github.com/aicodix/rattlegram) project. It extends Rattlegram's radio text messaging with a practical operator interface, background reception and radio-based position sharing.
