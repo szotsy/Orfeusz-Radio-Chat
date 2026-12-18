@@ -152,5 +152,6 @@ A készülék tartós tárhelyére kizárólag a dekódolt szöveges üzenetek k
     <string name="resend_hint">Nem érkezett válasz? Tartsd nyomva az újraküldéshez.</string>
     <string name="decode_failed_hint">Nyomd hosszan az újraküldési kérelemhez.</string>
     <string name="decode_retry_request">Küldd újra az utolsó üzeneted, sikertelen dekódolás.</string>
+    <string name="decode_retry_completed">%1$s újraküldést kért · üzenet újraküldve</string>
     <string name="voice_detected_warning">BESZÉD ÉRKEZIK A FREKVENCIÁN!</string>
 </resources>
