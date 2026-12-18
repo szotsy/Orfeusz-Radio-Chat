@@ -34,6 +34,8 @@ import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
 import android.media.MediaRecorder;
+import android.media.audiofx.NoiseSuppressor;
+import android.media.audiofx.AutomaticGainControl;
 import android.os.Build;
 import android.os.Bundle;
 import android.net.Uri;
@@ -411,6 +413,8 @@ public class MainActivity extends AppCompatActivity {
 	private volatile AudioRecord pttRecord;
 	private volatile AudioTrack pttTrack;
 	private Thread pttThread;
+	private NoiseSuppressor pttNoiseSuppressor;
+	private AutomaticGainControl pttAutomaticGainControl;
 	private static final int ROUTE_AUTO = 0;
 	private static final int ROUTE_JACK = 1;
 	private static final int ROUTE_INTERNAL = 2;
@@ -988,6 +992,8 @@ public class MainActivity extends AppCompatActivity {
 			android.widget.Toast.makeText(this, R.string.ptt_wait_digital, android.widget.Toast.LENGTH_SHORT).show();
 			return;
 		}
+		// Release the modem capture callback before opening the dedicated PTT input.
+		stopListening();
 		final int rate = outputRate > 0 ? outputRate : 8000;
 		final int minInput = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
 		final int minOutput = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -999,8 +1005,17 @@ public class MainActivity extends AppCompatActivity {
 		AudioTrack track = null;
 		try {
 			recorder = new AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO,
-					AudioFormat.ENCODING_PCM_16BIT, Math.max(minInput * 2, rate / 5 * 2));
+					AudioFormat.ENCODING_PCM_16BIT, Math.max(minInput * 3, rate / 3 * 2));
 			if (recorder.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("Microphone unavailable");
+			// Enable the device's native noise suppression and automatic level control when supported.
+			if (NoiseSuppressor.isAvailable()) {
+				pttNoiseSuppressor = NoiseSuppressor.create(recorder.getAudioSessionId());
+				if (pttNoiseSuppressor != null) pttNoiseSuppressor.setEnabled(true);
+			}
+			if (AutomaticGainControl.isAvailable()) {
+				pttAutomaticGainControl = AutomaticGainControl.create(recorder.getAudioSessionId());
+				if (pttAutomaticGainControl != null) pttAutomaticGainControl.setEnabled(true);
+			}
 			android.media.AudioDeviceInfo builtInMic = findAudioDevice(android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC, true);
 			if (builtInMic != null) recorder.setPreferredDevice(builtInMic);
 			android.media.AudioAttributes attributes = new android.media.AudioAttributes.Builder()
@@ -1009,7 +1024,8 @@ public class MainActivity extends AppCompatActivity {
 			AudioFormat format = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
 					.setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
 			track = new AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
-					.setBufferSizeInBytes(Math.max(minOutput * 2, rate / 5 * 2))
+					// A slightly larger queue favours clean speech over minimum latency.
+					.setBufferSizeInBytes(Math.max(minOutput * 3, rate / 3 * 2))
 					.setTransferMode(AudioTrack.MODE_STREAM).build();
 			if (track.getState() != AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("Radio output unavailable");
 			applyOutputRoute(track);
@@ -1029,7 +1045,7 @@ public class MainActivity extends AppCompatActivity {
 			final AudioRecord input = recorder;
 			final AudioTrack output = track;
 			pttThread = new Thread(() -> {
-				short[] frame = new short[Math.max(160, rate / 50)];
+				short[] frame = new short[Math.max(320, rate / 25)];
 				try {
 					while (pttActive && pttRecord == input && pttTrack == output) {
 						int count = input.read(frame, 0, frame.length, AudioRecord.READ_BLOCKING);
@@ -1052,12 +1068,14 @@ public class MainActivity extends AppCompatActivity {
 					input.release();
 					try { if (output.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) output.stop(); } catch (IllegalStateException ignored) { }
 					output.release();
+					releasePttEffects();
 					runOnUiThread(() -> {
 						pttActive = false;
 						if (binding != null) {
-							binding.pttButton.setText(R.string.ptt_hold_to_talk);
+							binding.pttButton.setText("🎙");
+							binding.pttButton.setContentDescription(getString(R.string.ptt_hold_to_talk));
 							binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.or_surface_high)));
-							setStatus(getString(R.string.listening));
+							startListening();
 						}
 					});
 				}
@@ -1069,9 +1087,23 @@ public class MainActivity extends AppCompatActivity {
 			pttTrack = null;
 			if (recorder != null) { try { recorder.release(); } catch (Exception ignored) { } }
 			if (track != null) { try { track.release(); } catch (Exception ignored) { } }
-			binding.pttButton.setText(R.string.ptt_hold_to_talk);
+			binding.pttButton.setText("🎙");
+			binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.or_surface_high)));
+			releasePttEffects();
+			startListening();
 			android.util.Log.e("OrfeuszPTT", "Could not start push-to-talk", e);
 			android.widget.Toast.makeText(this, R.string.ptt_start_failed, android.widget.Toast.LENGTH_LONG).show();
+		}
+	}
+
+	private void releasePttEffects() {
+		if (pttNoiseSuppressor != null) {
+			try { pttNoiseSuppressor.setEnabled(false); pttNoiseSuppressor.release(); } catch (Exception ignored) { }
+			pttNoiseSuppressor = null;
+		}
+		if (pttAutomaticGainControl != null) {
+			try { pttAutomaticGainControl.setEnabled(false); pttAutomaticGainControl.release(); } catch (Exception ignored) { }
+			pttAutomaticGainControl = null;
 		}
 	}
 
@@ -1084,7 +1116,7 @@ public class MainActivity extends AppCompatActivity {
 			catch (IllegalStateException ignored) { }
 		}
 		if (binding != null) {
-			binding.pttButton.setText(R.string.ptt_hold_to_talk);
+			binding.pttButton.setText("🎙");
 			binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.or_surface_high)));
 		}
 	}
@@ -1544,18 +1576,23 @@ public class MainActivity extends AppCompatActivity {
 		binding.pttButton.setOnTouchListener((view, event) -> {
 			switch (event.getActionMasked()) {
 				case MotionEvent.ACTION_DOWN:
+					view.getParent().requestDisallowInterceptTouchEvent(true);
 					view.setPressed(true);
 					startPttTransmission();
 					return true;
 				case MotionEvent.ACTION_UP:
 				case MotionEvent.ACTION_CANCEL:
+				case MotionEvent.ACTION_OUTSIDE:
+				case MotionEvent.ACTION_POINTER_UP:
 					view.setPressed(false);
 					stopPttTransmission();
+					view.getParent().requestDisallowInterceptTouchEvent(false);
 					view.performClick();
 					return true;
 			}
 			return true;
 		});
+		binding.pttButton.setText("🎙");
 		binding.pttButton.setOnClickListener(v -> { /* Press-and-hold is handled by the touch listener. */ });
 		binding.deleteMessagesButton.setOnClickListener(v -> deleteMessages());
 		TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(binding.callsignInput, 9, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
