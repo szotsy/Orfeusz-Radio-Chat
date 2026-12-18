@@ -594,25 +594,33 @@ public class MainActivity extends AppCompatActivity {
 
 	private boolean looksLikeSpeech(short[] samples) {
 		if (samples == null || samples.length < 256 || recordRate <= 0) return false;
-		long sumSquares = 0L;
-		int crossings = 0;
-		short previous = samples[0];
-		for (short sample : samples) {
-			sumSquares += (long) sample * sample;
-			if ((sample >= 0) != (previous >= 0)) crossings++;
-			previous = sample;
-		}
-		double rms = Math.sqrt((double) sumSquares / samples.length);
-		if (rms < 120.0 || rms > 30000.0) return false;
-		int analyzedSamples = Math.min(samples.length, 2048);
+
+		// AudioRecord may deliver interleaved stereo. Analyze a mono signal so
+		// alternating left/right samples do not corrupt the zero-crossing rate.
+		int channels = recordChannel == 0 ? 1 : 2;
+		int monoCount = samples.length / channels;
+		if (monoCount < 256) return false;
+		int analyzedSamples = Math.min(monoCount, 2048);
 		int n = 1;
 		while (n < analyzedSamples) n <<= 1;
 		double[] re = new double[n];
 		double[] im = new double[n];
+		long sumSquares = 0L;
+		int crossings = 0;
+		short previous = 0;
 		for (int i = 0; i < analyzedSamples; i++) {
+			int sample;
+			if (channels == 2) sample = ((int) samples[i * 2] + (int) samples[i * 2 + 1]) / 2;
+			else sample = samples[i];
+			sumSquares += (long) sample * sample;
+			if (i > 0 && ((sample >= 0) != (previous >= 0))) crossings++;
+			previous = (short) sample;
 			double window = 0.5 - 0.5 * Math.cos(2.0 * Math.PI * i / Math.max(1, analyzedSamples - 1));
-			re[i] = samples[i] * window;
+			re[i] = sample * window;
 		}
+		double rms = Math.sqrt((double) sumSquares / analyzedSamples);
+		if (rms < 100.0 || rms > 30000.0) return false;
+
 		for (int i = 1, j = 0; i < n; i++) {
 			int bit = n >> 1;
 			for (; (j & bit) != 0; bit >>= 1) j ^= bit;
@@ -635,8 +643,8 @@ public class MainActivity extends AppCompatActivity {
 				}
 			}
 		}
-		int low = Math.max(1, (int) (250.0 * n / recordRate));
-		int high = Math.min(n / 2, (int) (3500.0 * n / recordRate));
+		int low = Math.max(1, (int) (180.0 * n / recordRate));
+		int high = Math.min(n / 2, (int) (3800.0 * n / recordRate));
 		double logPower = 0.0, totalPower = 0.0;
 		int bins = 0;
 		for (int k = low; k <= high; k++) {
@@ -647,10 +655,10 @@ public class MainActivity extends AppCompatActivity {
 		}
 		if (bins == 0 || totalPower <= 0.0) return false;
 		double flatness = Math.exp(logPower / bins) / (totalPower / bins);
-		double zeroCrossingRate = (double) crossings / samples.length;
-		// Speech is typically voiced/structured and changes over time; the modem's
-		// multicarrier waveform is comparatively noise-like and spectrally dense.
-		return flatness < 0.42 && zeroCrossingRate > 0.003 && zeroCrossingRate < 0.35;
+		double zeroCrossingRate = (double) crossings / analyzedSamples;
+		// Deliberately tolerant VAD for narrow-band radio speech. This only
+		// classifies the sound; it does not recognize or transcribe words.
+		return flatness < 0.72 && zeroCrossingRate > 0.002 && zeroCrossingRate < 0.42;
 	}
 
 	private void updateSpeechWarning(short[] samples) {
@@ -661,7 +669,7 @@ public class MainActivity extends AppCompatActivity {
 		speechLikeFrames = 0;
 		for (int i = 0; i < speechWindowFrames; i++) if (speechWindow[i]) speechLikeFrames++;
 		long now = android.os.SystemClock.uptimeMillis();
-		if (speechWindowFrames >= 6 && speechLikeFrames >= 4) {
+		if (speechWindowFrames >= 4 && speechLikeFrames >= 2) {
 			lastSpeechDetectionMs = now;
 			voiceWarningHandler.removeCallbacks(hideVoiceWarning);
 			if (voiceWarningView != null && voiceWarningView.getVisibility() != View.VISIBLE)
