@@ -221,11 +221,23 @@ class Decoder : public DecoderInterface {
 			pixels[i] = rainbow(power[i]);
 	}
 
+	// Ignore deeply faded carriers when estimating common phase and noise precision.
+	// They still contribute soft bits below, but their naturally small amplitudes keep
+	// their influence on the Polar decoder low.
+	float reliable_carrier_power() {
+		float powers[pay_car_cnt];
+		for (int i = 0; i < pay_car_cnt; ++i)
+			powers[i] = norm(cons[i]);
+		std::nth_element(powers, powers + pay_car_cnt / 2, powers + pay_car_cnt);
+		return powers[pay_car_cnt / 2] * 0.1f;
+	}
+
 	void compensate() {
+		float min_power = reliable_carrier_power();
 		int count = 0;
 		for (int i = 0; i < pay_car_cnt; ++i) {
 			cmplx con = cons[i];
-			if (con.real() != 0 && con.imag() != 0) {
+			if (norm(con) > min_power && con.real() != 0 && con.imag() != 0) {
 				code_type tmp[mod_bits];
 				mod_hard(tmp, con);
 				index[count] = i + pay_car_off;
@@ -239,16 +251,23 @@ class Decoder : public DecoderInterface {
 	}
 
 	float precision() {
+		float min_power = reliable_carrier_power();
 		float sp = 0, np = 0;
+		int count = 0;
 		for (int i = 0; i < pay_car_cnt; ++i) {
+			// Deep fades are not a useful estimate of receiver noise: include only
+			// carriers with enough energy, while retaining their low-confidence soft bits.
+			if (norm(cons[i]) <= min_power)
+				continue;
 			code_type tmp[mod_bits];
 			mod_hard(tmp, cons[i]);
 			cmplx hard = mod_map(tmp);
 			cmplx error = cons[i] - hard;
 			sp += norm(hard);
 			np += norm(error);
+			++count;
 		}
-		return sp / np;
+		return count && np > 0 ? sp / np : 0;
 	}
 
 	// dividing by the tone of the symbol before amplifies its noise where it came out weak, so take
