@@ -1009,12 +1009,22 @@ public class MainActivity extends AppCompatActivity {
 			if (recorder.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("Microphone unavailable");
 			// Enable the device's native noise suppression and automatic level control when supported.
 			if (NoiseSuppressor.isAvailable()) {
-				pttNoiseSuppressor = NoiseSuppressor.create(recorder.getAudioSessionId());
-				if (pttNoiseSuppressor != null) pttNoiseSuppressor.setEnabled(true);
+				try {
+					pttNoiseSuppressor = NoiseSuppressor.create(recorder.getAudioSessionId());
+					if (pttNoiseSuppressor != null) pttNoiseSuppressor.setEnabled(true);
+				} catch (RuntimeException effectError) {
+					android.util.Log.w("OrfeuszPTT", "Hardware noise suppression unavailable", effectError);
+					pttNoiseSuppressor = null;
+				}
 			}
 			if (AutomaticGainControl.isAvailable()) {
-				pttAutomaticGainControl = AutomaticGainControl.create(recorder.getAudioSessionId());
-				if (pttAutomaticGainControl != null) pttAutomaticGainControl.setEnabled(true);
+				try {
+					pttAutomaticGainControl = AutomaticGainControl.create(recorder.getAudioSessionId());
+					if (pttAutomaticGainControl != null) pttAutomaticGainControl.setEnabled(true);
+				} catch (RuntimeException effectError) {
+					android.util.Log.w("OrfeuszPTT", "Hardware automatic gain control unavailable", effectError);
+					pttAutomaticGainControl = null;
+				}
 			}
 			android.media.AudioDeviceInfo builtInMic = findAudioDevice(android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC, true);
 			if (builtInMic != null) recorder.setPreferredDevice(builtInMic);
