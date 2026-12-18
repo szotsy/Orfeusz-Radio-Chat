@@ -409,6 +409,8 @@ public class MainActivity extends AppCompatActivity {
 	private Handler audioCallbackHandler;
 	private AudioTrack audioTrack;
 	private AudioTrack notificationTrack;
+	private AudioTrack receivedSpeechTrack;
+	private short[] receivedSpeechMonoBuffer;
 	private volatile boolean pttActive;
 	private volatile AudioRecord pttRecord;
 	private volatile AudioTrack pttTrack;
@@ -533,6 +535,12 @@ public class MainActivity extends AppCompatActivity {
 				samplesRead += count;
 			}
 			updateSpeechWarning(recordBuffer);
+			if (speechLikeFrames >= 2 && !pttActive
+					&& (audioTrack == null || audioTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING)) {
+				playReceivedSpeech(recordBuffer);
+			} else {
+				stopReceivedSpeechPlayback();
+			}
 			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
 				updateReceiveLevel(recordBuffer);
 				return;
@@ -689,6 +697,61 @@ public class MainActivity extends AppCompatActivity {
 		}
 	}
 
+	private void playReceivedSpeech(short[] samples) {
+		if (samples == null || samples.length == 0 || recordRate <= 0) return;
+		try {
+			if (receivedSpeechTrack == null || receivedSpeechTrack.getState() != AudioTrack.STATE_INITIALIZED
+					|| receivedSpeechTrack.getSampleRate() != recordRate) {
+				releaseReceivedSpeechTrack();
+					int minimum = AudioTrack.getMinBufferSize(recordRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+					if (minimum <= 0) return;
+					receivedSpeechTrack = new AudioTrack(AudioManager.STREAM_MUSIC, recordRate,
+						AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
+						Math.max(minimum * 2, recordRate / 5 * 2), AudioTrack.MODE_STREAM);
+					if (receivedSpeechTrack.getState() != AudioTrack.STATE_INITIALIZED) {
+						releaseReceivedSpeechTrack();
+						return;
+					}
+					android.media.AudioDeviceInfo speaker = findAudioDevice(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, false);
+					if (speaker != null && !receivedSpeechTrack.setPreferredDevice(speaker))
+						android.util.Log.w("OrfeuszVoiceRx", "Built-in speaker route preference rejected");
+				}
+			int channels = recordChannel == 0 ? 1 : 2;
+			int count = samples.length / channels;
+			if (channels == 1) {
+				if (receivedSpeechTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) receivedSpeechTrack.play();
+				receivedSpeechTrack.write(samples, 0, count, AudioTrack.WRITE_BLOCKING);
+			} else {
+				if (receivedSpeechMonoBuffer == null || receivedSpeechMonoBuffer.length < count)
+					receivedSpeechMonoBuffer = new short[count];
+				for (int i = 0; i < count; i++)
+					receivedSpeechMonoBuffer[i] = (short)(((int)samples[i * 2] + (int)samples[i * 2 + 1]) / 2);
+				if (receivedSpeechTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) receivedSpeechTrack.play();
+				receivedSpeechTrack.write(receivedSpeechMonoBuffer, 0, count, AudioTrack.WRITE_BLOCKING);
+			}
+		} catch (Exception e) {
+			android.util.Log.w("OrfeuszVoiceRx", "Could not play received radio speech", e);
+			releaseReceivedSpeechTrack();
+		}
+	}
+
+	private void stopReceivedSpeechPlayback() {
+		if (receivedSpeechTrack != null && receivedSpeechTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
+			try { receivedSpeechTrack.pause(); receivedSpeechTrack.flush(); }
+			catch (IllegalStateException ignored) { }
+		}
+	}
+
+	private void releaseReceivedSpeechTrack() {
+		AudioTrack track = receivedSpeechTrack;
+		receivedSpeechTrack = null;
+		if (track == null) return;
+		try { if (track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) track.stop(); }
+		catch (IllegalStateException ignored) { }
+		track.release();
+		receivedSpeechMonoBuffer = null;
+	}
+
 	private void updateReceiveLevel(short[] samples) {
 		if (samples == null || samples.length == 0) return;
 		int peak = 0;
@@ -770,7 +833,8 @@ public class MainActivity extends AppCompatActivity {
 			// the radio input/output route selected by the user. Never fall back to jack.
 			android.media.AudioDeviceInfo speaker = findAudioDevice(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, false);
 			if (speaker == null) return;
-			if (notificationTrack != null) {
+			releaseReceivedSpeechTrack();
+		if (notificationTrack != null) {
 				try { notificationTrack.stop(); } catch (IllegalStateException ignored) { }
 				notificationTrack.release();
 				notificationTrack = null;
@@ -1179,6 +1243,7 @@ public class MainActivity extends AppCompatActivity {
 
 	void detachAudioForReplacement() {
 		releaseAudioRecord();
+		releaseReceivedSpeechTrack();
 	}
 
 	private void initAudioRecord(boolean restart) {
