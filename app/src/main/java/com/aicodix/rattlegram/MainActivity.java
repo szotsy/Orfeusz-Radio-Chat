@@ -593,7 +593,7 @@ public class MainActivity extends AppCompatActivity {
 	};
 
 	private boolean looksLikeSpeech(short[] samples) {
-		if (samples == null || samples.length < 256) return false;
+		if (samples == null || samples.length < 256 || recordRate <= 0) return false;
 		long sumSquares = 0L;
 		int crossings = 0;
 		short previous = samples[0];
@@ -603,13 +603,14 @@ public class MainActivity extends AppCompatActivity {
 			previous = sample;
 		}
 		double rms = Math.sqrt((double) sumSquares / samples.length);
-		if (rms < 260.0 || rms > 28000.0) return false;
+		if (rms < 120.0 || rms > 30000.0) return false;
+		int analyzedSamples = Math.min(samples.length, 2048);
 		int n = 1;
-		while (n < samples.length && n < 2048) n <<= 1;
+		while (n < analyzedSamples) n <<= 1;
 		double[] re = new double[n];
 		double[] im = new double[n];
-		for (int i = 0; i < samples.length; i++) {
-			double window = 0.5 - 0.5 * Math.cos(2.0 * Math.PI * i / Math.max(1, samples.length - 1));
+		for (int i = 0; i < analyzedSamples; i++) {
+			double window = 0.5 - 0.5 * Math.cos(2.0 * Math.PI * i / Math.max(1, analyzedSamples - 1));
 			re[i] = samples[i] * window;
 		}
 		for (int i = 1, j = 0; i < n; i++) {
@@ -649,7 +650,7 @@ public class MainActivity extends AppCompatActivity {
 		double zeroCrossingRate = (double) crossings / samples.length;
 		// Speech is typically voiced/structured and changes over time; the modem's
 		// multicarrier waveform is comparatively noise-like and spectrally dense.
-		return flatness < 0.24 && zeroCrossingRate > 0.008 && zeroCrossingRate < 0.28;
+		return flatness < 0.42 && zeroCrossingRate > 0.003 && zeroCrossingRate < 0.35;
 	}
 
 	private void updateSpeechWarning(short[] samples) {
@@ -660,7 +661,7 @@ public class MainActivity extends AppCompatActivity {
 		speechLikeFrames = 0;
 		for (int i = 0; i < speechWindowFrames; i++) if (speechWindow[i]) speechLikeFrames++;
 		long now = android.os.SystemClock.uptimeMillis();
-		if (speechWindowFrames >= 10 && speechLikeFrames >= 7) {
+		if (speechWindowFrames >= 6 && speechLikeFrames >= 4) {
 			lastSpeechDetectionMs = now;
 			voiceWarningHandler.removeCallbacks(hideVoiceWarning);
 			if (voiceWarningView != null && voiceWarningView.getVisibility() != View.VISIBLE)
