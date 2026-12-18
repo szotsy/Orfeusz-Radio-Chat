@@ -1057,7 +1057,7 @@ public class MainActivity extends AppCompatActivity {
 	private void addLine(String call, String info) {
 		addString(getString(R.string.title_line, currentTime(), call, info), isOutgoingInfo(info));
 		if (!isOutgoingInfo(info) && (info.equals(getString(R.string.preamble_ping))
-				|| info.equals(getString(R.string.received)) || info.equals(getString(R.string.decoding_failed)))) notifyForMessage();
+				|| info.equals(getString(R.string.received)))) notifyForMessage();
 	}
 
 	private void addMessage(String call, String info, String mesg) {
