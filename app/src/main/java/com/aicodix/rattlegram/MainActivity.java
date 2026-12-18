@@ -602,6 +602,8 @@ public class MainActivity extends AppCompatActivity {
 								addLine(receivedSender, getString(R.string.message_forwarded));
 							} else if (receivedText.startsWith("ORHELLO1|")) {
 								if (receivedText.substring(9).trim().equalsIgnoreCase(receivedSender)) { addPartner(receivedSender); addLine(receivedSender, getString(R.string.availability_message, receivedSender)); }
+							} else if (receivedText.equals("ORCTRL1|RESEND|G")) {
+								resendLastGroupMessage(receivedSender);
 							} else if (receivedText.startsWith("ORMSG1|D|")) {
 								handlePrivateMessage(receivedSender, receivedText);
 							} else if (receivedText.startsWith("ORMSG1|A|")) {
@@ -1811,7 +1813,12 @@ public class MainActivity extends AppCompatActivity {
 				String[] failedLines = stored.split("\\n", 2);
 				String[] failedHeader = failedLines[0].split(" - ", 3);
 				if (failedHeader.length > 2 && failedHeader[2].equals(getString(R.string.decoding_failed))) {
-					if (ensureCallSign()) transmitMessage(getString(R.string.decode_retry_request));
+					if (ensureCallSign()) {
+						if (privateMode && activePrivatePartner != null)
+							sendPrivateMessage(activePrivatePartner, "ORCTRL1|RESEND|P");
+						else
+							transmitMessage("ORCTRL1|RESEND|G");
+					}
 					return true;
 				}
 			}
@@ -1985,9 +1992,53 @@ public class MainActivity extends AppCompatActivity {
 		addLine(callSign.trim(), getString(R.string.availability_message, callSign.trim()));
 		transmitRawPayload("ORHELLO1|" + callSign.trim());
 	}
+	private void resendLastGroupMessage(String requester) {
+		long now = System.currentTimeMillis();
+		String key = "or_last_auto_resend_group_" + requester.toUpperCase(Locale.ROOT);
+		long previous = getPreferences(Context.MODE_PRIVATE).getLong(key, 0L);
+		if (now - previous < 10000L) return;
+		for (int i = messages.getCount() - 1; i >= 0; i--) {
+			String stored = messages.getItem(i);
+			if (stored == null || stored.startsWith(DATE_MARKER) || !stored.startsWith(OUTGOING_MARKER)) continue;
+			String raw = stored.substring(OUTGOING_MARKER.length());
+			if (raw.startsWith(DELIVERED_MARKER)) raw = raw.substring(DELIVERED_MARKER.length());
+			if (raw.startsWith(LOCATION_MARKER)) continue;
+			String[] parts = raw.split("\\n", 2);
+			String[] header = parts[0].split(" - ", 3);
+			if (header.length < 3) continue;
+			String info = header[2].replaceFirst(":$", "");
+			if (!info.equals(getString(R.string.transmitted))) continue;
+			String body = parts.length > 1 ? parts[1] : "";
+			if (body.startsWith("ORCTRL1|")) continue;
+			getPreferences(Context.MODE_PRIVATE).edit().putLong(key, now).apply();
+			transmitMessage(body);
+			return;
+		}
+	}
+	private void resendLastPrivateMessage(String requester) {
+		long now = System.currentTimeMillis();
+		String key = "or_last_auto_resend_private_" + requester.toUpperCase(Locale.ROOT);
+		long previous = getPreferences(Context.MODE_PRIVATE).getLong(key, 0L);
+		if (now - previous < 10000L) return;
+		List<String> saved = loadPrivateMessages(requester);
+		for (int i = saved.size() - 1; i >= 0; i--) {
+			String[] fields = saved.get(i).split("\\|", 4);
+			if (fields.length < 3 || !fields[0].equals("O")) continue;
+			String body = decodePrivateBody(saved.get(i));
+			if (body.isEmpty() || body.startsWith("ORCTRL1|")) continue;
+			getPreferences(Context.MODE_PRIVATE).edit().putLong(key, now).apply();
+			sendPrivateMessage(requester, body);
+			return;
+		}
+	}
 	private void handlePrivateMessage(String sender, String wire) {
 		String[] parts = wire.split("\\|", 5);
 		if (parts.length != 5 || !parts[2].equalsIgnoreCase(callSign) || parts[3].isEmpty()) return;
+		if ("ORCTRL1|RESEND|P".equals(parts[4])) {
+			handler.postDelayed(() -> transmitRawPayload("ORMSG1|A|" + parts[3]), 250L);
+			resendLastPrivateMessage(sender);
+			return;
+		}
 		addPartner(sender);
 		List<String> saved = loadPrivateMessages(sender);
 		boolean duplicate = false;
