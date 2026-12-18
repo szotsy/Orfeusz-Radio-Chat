@@ -65,6 +65,8 @@ import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.Vibrator;
 import android.os.VibrationEffect;
+import android.text.util.Linkify;
+import android.text.method.LinkMovementMethod;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -322,6 +324,10 @@ public class MainActivity extends AppCompatActivity {
 			meta.setText(metaText);
 			meta.setVisibility(locationMessage || metaText.isEmpty() ? View.GONE : View.VISIBLE);
 			text.setText(body);
+			// Automatically detect web addresses in every message, including private chats.
+			// LinkMovementMethod opens tapped URLs through Android's default browser handler.
+			Linkify.addLinks(text, Linkify.WEB_URLS);
+			text.setMovementMethod(LinkMovementMethod.getInstance());
 			text.setVisibility(locationMessage ? View.GONE : View.VISIBLE);
 			container.setGravity(outgoing ? Gravity.END : Gravity.START);
 			if (locationMessage) {
