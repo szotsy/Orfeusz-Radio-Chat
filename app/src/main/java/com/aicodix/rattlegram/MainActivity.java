@@ -270,7 +270,7 @@ public class MainActivity extends AppCompatActivity {
 			if (info.equals(getString(R.string.sent_ping)) || info.equals(getString(R.string.preamble_ping)))
 				body = getString(R.string.ping);
 			boolean decodingFailed = info.equals(getString(R.string.decoding_failed));
-			boolean gpsRequestNotice = info.startsWith(getString(R.string.gps_request_notice_prefix));
+			boolean gpsRequestNotice = info.contains(getString(R.string.gps_request_notice_match));
 
 			TextView meta = row.findViewById(R.id.message_meta);
 			LinearLayout gpsCard = row.findViewById(R.id.gps_card);
