@@ -2807,7 +2807,11 @@ public class MainActivity extends AppCompatActivity {
 			showVibrationSettings();
 			return true;
 		}
-		if (id == R.id.action_physical_ptt) { showPttKeySettings(); return true; }\n\t\tif (id == R.id.action_gps_sharing) {
+		if (id == R.id.action_physical_ptt) {
+			showPttKeySettings();
+			return true;
+		}
+		if (id == R.id.action_gps_sharing) {
 			showGpsSharingSetting();
 			return true;
 		}
