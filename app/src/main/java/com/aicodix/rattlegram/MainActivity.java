@@ -397,6 +397,7 @@ public class MainActivity extends AppCompatActivity {
 	private View voiceWarningView;
 	private int speechLikeFrames;
 	private volatile boolean orVoicePilotDetected;
+	private int orVoicePilotConsecutiveFrames;
 	private int speechWindowFrames;
 	private int speechWindowHead;
 	private final boolean[] speechWindow = new boolean[10];
@@ -579,7 +580,14 @@ public class MainActivity extends AppCompatActivity {
 				}
 				samplesRead += count;
 			}
-			orVoicePilotDetected = hasOrVoicePilot(recordBuffer);
+			if (hasOrVoicePilot(recordBuffer)) {
+				orVoicePilotConsecutiveFrames = Math.min(orVoicePilotConsecutiveFrames + 1, 4);
+			} else {
+				orVoicePilotConsecutiveFrames = 0;
+			}
+			// Require a sustained OR pilot across four consecutive 20 ms capture frames.
+			// A coincidental pair of modem/data tones in one frame must never open the speaker.
+			orVoicePilotDetected = orVoicePilotConsecutiveFrames >= 4;
 			if (orVoicePilotDetected && !pttActive
 					&& (audioTrack == null || audioTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING)) {
 				playReceivedSpeech(recordBuffer);
@@ -680,8 +688,11 @@ public class MainActivity extends AppCompatActivity {
 		if (rms < 80.0) return false;
 		double low = goertzelAmplitude(mono, count, 1750.0, recordRate);
 		double high = goertzelAmplitude(mono, count, 2250.0, recordRate);
-		double threshold = Math.max(85.0, rms * 0.055);
-		return low > threshold && high > threshold;
+		double threshold = Math.max(100.0, rms * 0.065);
+		if (low <= threshold || high <= threshold) return false;
+		// The transmitted pilot uses equal-level tones; reject isolated spectral peaks.
+		double toneBalance = low / high;
+		return toneBalance >= 0.5 && toneBalance <= 2.0;
 	}
 
 	private double goertzelAmplitude(double[] samples, int count, double frequency, int sampleRate) {
