@@ -55,6 +55,9 @@
 	<string name="source_camcorder">Camcorder</string>
 	<string name="source_voice_recognition">Voice Recognition</string>
 	<string name="source_unprocessed">Unprocessed</string>
+    <string name="ptt_audio_settings">PTT microphone and VOX tone</string>
+    <string name="ptt_mic_gain_value">Microphone gain: %1$.1fx</string>
+    <string name="ptt_vox_wake_tone">Send VOX wake-up tone when PTT is pressed</string>
 	<string name="leading_noise">VOX opening</string>
 	<string name="vox_settings">VOX settings</string>
 	<string name="vox_opening_time">VOX opening time</string>
