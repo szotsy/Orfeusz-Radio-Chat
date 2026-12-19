@@ -1172,42 +1172,6 @@ public class MainActivity extends AppCompatActivity {
 		return quality == null ? "" : QUALITY_MARKER + quality + "]]";
 	}
 
-	private void configurePhysicalPttKey() {
-		configuredPttKeyCode = getPreferences(Context.MODE_PRIVATE).getInt("or_physical_ptt_key", KeyEvent.KEYCODE_UNKNOWN);
-		String selected = configuredPttKeyCode == KeyEvent.KEYCODE_UNKNOWN ? getString(R.string.ptt_key_not_set) : KeyEvent.keyCodeToString(configuredPttKeyCode);
-		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
-				.setTitle(R.string.ptt_key_title)
-				.setMessage(getString(R.string.ptt_key_prompt) + "\\n\\n" + getString(R.string.ptt_key_current, selected))
-				.setPositiveButton(R.string.ptt_key_capture, (dialog, which) -> {
-					capturingPttKey = true;
-					AlertDialog capture = new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
-							.setTitle(R.string.ptt_key_title)
-							.setMessage(R.string.ptt_key_press_now)
-							.setNegativeButton(R.string.cancel, (d, w) -> capturingPttKey = false)
-							.create();
-					capture.setOnKeyListener((d, keyCode, event) -> {
-						if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() != 0) return true;
-						if (keyCode == KeyEvent.KEYCODE_ENDCALL) {
-							android.widget.Toast.makeText(this, R.string.ptt_key_forbidden, android.widget.Toast.LENGTH_SHORT).show();
-							return true;
-						}
-					if (keyCode == KeyEvent.KEYCODE_UNKNOWN || keyCode == KeyEvent.KEYCODE_POWER
-							|| keyCode == KeyEvent.KEYCODE_HOME || keyCode == KeyEvent.KEYCODE_BACK) return true;
-					configuredPttKeyCode = keyCode;
-					getPreferences(Context.MODE_PRIVATE).edit().putInt("or_physical_ptt_key", keyCode).apply();
-					capturingPttKey = false;
-					d.dismiss();
-					android.widget.Toast.makeText(this, getString(R.string.ptt_key_saved, KeyEvent.keyCodeToString(keyCode)), android.widget.Toast.LENGTH_LONG).show();
-					return true;
-					});
-					capture.setOnCancelListener(d -> capturingPttKey = false);
-					capture.show();
-				}).setNeutralButton(R.string.ptt_key_clear, (dialog, which) -> {
-					configuredPttKeyCode = KeyEvent.KEYCODE_UNKNOWN;
-					getPreferences(Context.MODE_PRIVATE).edit().remove("or_physical_ptt_key").apply();
-				}).setNegativeButton(R.string.close, null).show();
-	}
-
 	@Override
 	public boolean dispatchKeyEvent(KeyEvent event) {
 		int keyCode = event.getKeyCode();
