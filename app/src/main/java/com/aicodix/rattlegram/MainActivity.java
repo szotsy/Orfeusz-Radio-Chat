@@ -2332,7 +2332,8 @@ public class MainActivity extends AppCompatActivity {
 		if (partner == null || partner.trim().isEmpty() || !ensureCallSign()) return;
 		String target = partner.trim().toUpperCase(Locale.ROOT);
 		android.widget.Toast.makeText(this, "GPS-helyzet lekérése: " + target, android.widget.Toast.LENGTH_SHORT).show();
-		addLine(callSign.trim(), getString(R.string.gps_request_notice, target));
+		getPreferences(Context.MODE_PRIVATE).edit()
+				.putString("or_pending_gps_request_target", target).apply();
 		transmitRawPayload("ORCTRL1|GPS|G|" + target);
 	}
 
@@ -3113,7 +3114,15 @@ public class MainActivity extends AppCompatActivity {
 					.putLong("operatorLocationTime_" + normalizedSender, receivedAt)
 					.putInt(SENDER_COLOR_PREFIX + normalizedSender, senderColor)
 					.apply();
-			addLocationMessage(sender, getString(R.string.received), latitude, longitude, false);
+			String pendingTarget = getPreferences(Context.MODE_PRIVATE)
+					.getString("or_pending_gps_request_target", "");
+			String locationInfo = getString(R.string.received);
+			if (!pendingTarget.isEmpty() && pendingTarget.equalsIgnoreCase(normalizedSender)) {
+				locationInfo = getString(R.string.gps_location_received_from, normalizedSender);
+				getPreferences(Context.MODE_PRIVATE).edit()
+						.remove("or_pending_gps_request_target").apply();
+			}
+			addLocationMessage(sender, locationInfo, latitude, longitude, false);
 			notifyForMessage();
 		} catch (NumberFormatException ignored) { }
 	}
