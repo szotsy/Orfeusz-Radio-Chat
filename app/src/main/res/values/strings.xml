@@ -193,4 +193,13 @@ The resulting text message from the COFDMTV decoder is the only data that gets s
     <string name="ping_response">Ping response received</string>
     <string name="audio_level_meter">AUDIO LEVEL</string>
     <string name="receive_signal_meter">RECEIVE LEVEL</string>
+    <string name="ptt_key_title">Physical PTT button</string>
+    <string name="ptt_key_prompt">Press the hardware button you want to use as push-to-talk. Hold it to transmit and release it to stop.</string>
+    <string name="ptt_key_press_now">Press the desired hardware button now.</string>
+    <string name="ptt_key_capture">Choose button</string>
+    <string name="ptt_key_clear">Clear button</string>
+    <string name="ptt_key_not_set">Not configured</string>
+    <string name="ptt_key_current">Selected button: %1$s</string>
+    <string name="ptt_key_saved">PTT button saved: %1$s</string>
+    <string name="ptt_key_forbidden">The end-call button cannot be used for PTT.</string>
 </resources>
