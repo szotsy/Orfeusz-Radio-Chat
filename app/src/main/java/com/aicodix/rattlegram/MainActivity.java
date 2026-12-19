@@ -2360,17 +2360,6 @@ public class MainActivity extends AppCompatActivity {
 			privateHeaderTitle.setTextColor(getColor(R.color.white)); privateHeaderTitle.setTextSize(15);
 			privateHeaderTitle.setTypeface(null, android.graphics.Typeface.BOLD);
 			privateHeader.addView(privateHeaderTitle, new LinearLayout.LayoutParams(0, -2, 1f));
-			View[] privateHeaderActions = {binding.pingButton, binding.partnersButton,
-					binding.sendLocationButton, binding.deleteMessagesButton};
-			ViewGroup controlsRow = (ViewGroup) binding.callsignLayout.getParent();
-			for (View action : privateHeaderActions) {
-				if (action.getParent() instanceof ViewGroup) ((ViewGroup) action.getParent()).removeView(action);
-				LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
-						(int)(38 * getResources().getDisplayMetrics().density),
-						(int)(40 * getResources().getDisplayMetrics().density));
-				actionParams.leftMargin = (int)(2 * getResources().getDisplayMetrics().density);
-				privateHeader.addView(action, actionParams);
-			}
 			TextView channelLabel = new TextView(this);
 			channelLabel.setText("CH"); channelLabel.setTextColor(getColor(R.color.or_text_secondary));
 			channelLabel.setTextSize(14); channelLabel.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -2401,6 +2390,18 @@ public class MainActivity extends AppCompatActivity {
 				}
 				@Override public void afterTextChanged(Editable s) { }
 			});
+		}
+		View[] privateHeaderActions = {binding.pingButton, binding.partnersButton,
+				binding.sendLocationButton, binding.deleteMessagesButton};
+		ViewGroup controlsRow = (ViewGroup) binding.callsignLayout.getParent();
+		for (int i = 0; i < privateHeaderActions.length; i++) {
+			View action = privateHeaderActions[i];
+			if (action.getParent() instanceof ViewGroup) ((ViewGroup) action.getParent()).removeView(action);
+			LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
+					(int)(38 * getResources().getDisplayMetrics().density),
+					(int)(40 * getResources().getDisplayMetrics().density));
+			actionParams.leftMargin = (int)(2 * getResources().getDisplayMetrics().density);
+			privateHeader.addView(action, Math.min(1 + i, privateHeader.getChildCount()), actionParams);
 		}
 		List<String> orderedPartners = new ArrayList<>(partners);
 		Collections.sort(orderedPartners);
