@@ -2772,6 +2772,35 @@ public class MainActivity extends AppCompatActivity {
 				}).setNegativeButton(R.string.back, (dialog, which) -> showAudioSettingsMenu()).show();
 	}
 
+	private void showPttAudioSettings() {
+		LinearLayout panel = new LinearLayout(this);
+		panel.setOrientation(LinearLayout.VERTICAL);
+		panel.setPadding(24, 8, 24, 8);
+		TextView gainLabel = new TextView(this);
+		gainLabel.setTextColor(getColor(R.color.white));
+		gainLabel.setText(getString(R.string.ptt_mic_gain_value, pttMicGain));
+		panel.addView(gainLabel);
+		SeekBar gain = new SeekBar(this);
+		gain.setMax(40);
+		gain.setProgress(Math.round((pttMicGain - 1.0f) * 10.0f));
+		panel.addView(gain);
+		gain.setOnSeekBarChangeListener(simpleSeekBar(value ->
+				gainLabel.setText(getString(R.string.ptt_mic_gain_value, 1.0f + value / 10.0f))));
+		CheckBox wakeTone = new CheckBox(this);
+		wakeTone.setText(R.string.ptt_vox_wake_tone);
+		wakeTone.setTextColor(getColor(R.color.white));
+		wakeTone.setChecked(pttWakeToneEnabled);
+		panel.addView(wakeTone);
+		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
+				.setTitle(R.string.ptt_audio_settings)
+				.setView(panel)
+				.setPositiveButton(R.string.okay, (dialog, which) -> {
+					pttMicGain = 1.0f + gain.getProgress() / 10.0f;
+					pttWakeToneEnabled = wakeTone.isChecked();
+					storeSettings();
+				}).setNegativeButton(R.string.cancel, null).show();
+	}
+
 	private void showOutputSettingsMenu() {
 		String[] rows = {getString(R.string.channel), getString(R.string.carrier_frequency),
 				getString(R.string.vox_opening_time)};
