@@ -348,6 +348,8 @@ public class MainActivity extends AppCompatActivity {
 			// Automatically detect web addresses in every message, including private chats.
 			// LinkMovementMethod opens tapped URLs through Android's default browser handler.
 			Linkify.addLinks(text, Linkify.WEB_URLS);
+			// Keep detected URLs readable on the bright green outgoing bubble.
+			text.setLinkTextColor(Color.BLACK);
 			text.setMovementMethod(LinkMovementMethod.getInstance());
 			text.setVisibility(locationMessage ? View.GONE : View.VISIBLE);
 			container.setGravity(outgoing ? Gravity.END : Gravity.START);
