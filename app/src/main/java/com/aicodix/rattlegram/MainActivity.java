@@ -466,6 +466,8 @@ public class MainActivity extends AppCompatActivity {
 	private Thread pttThread;
 	private NoiseSuppressor pttNoiseSuppressor;
 	private AutomaticGainControl pttAutomaticGainControl;
+	private float pttMicGain = 2.0f;
+	private boolean pttWakeToneEnabled = true;
 	private static final int ROUTE_AUTO = 0;
 	private static final int ROUTE_JACK = 1;
 	private static final int ROUTE_INTERNAL = 2;
@@ -1233,15 +1235,8 @@ public class MainActivity extends AppCompatActivity {
 					pttNoiseSuppressor = null;
 				}
 			}
-			if (AutomaticGainControl.isAvailable()) {
-				try {
-					pttAutomaticGainControl = AutomaticGainControl.create(recorder.getAudioSessionId());
-					if (pttAutomaticGainControl != null) pttAutomaticGainControl.setEnabled(true);
-				} catch (RuntimeException effectError) {
-					android.util.Log.w("OrfeuszPTT", "Hardware automatic gain control unavailable", effectError);
-					pttAutomaticGainControl = null;
-				}
-			}
+			// Use Orfeusz software gain and limiter for predictable microphone level.
+			// Device AGC is intentionally not enabled because it varies by manufacturer.
 			android.media.AudioDeviceInfo builtInMic = findAudioDevice(android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC, true);
 			if (builtInMic != null) recorder.setPreferredDevice(builtInMic);
 			android.media.AudioAttributes attributes = new android.media.AudioAttributes.Builder()
@@ -1274,10 +1269,37 @@ public class MainActivity extends AppCompatActivity {
 				short[] frame = new short[Math.max(320, rate / 25)];
 				long pilotSampleIndex = 0L;
 				try {
+					if (pttWakeToneEnabled && pttActive) {
+						int toneLength = Math.max(1, rate / 4);
+						short[] wakeTone = new short[toneLength];
+						for (int i = 0; i < toneLength; i++) {
+							double fade = Math.min(1.0, Math.min(i / Math.max(1.0, rate * 0.01),
+								(toneLength - i) / Math.max(1.0, rate * 0.01)));
+							wakeTone[i] = (short)(5000.0 * fade * Math.sin(2.0 * Math.PI * 1500.0 * i / rate));
+						}
+						int sent = 0;
+						while (pttActive && sent < wakeTone.length) {
+							int n = output.write(wakeTone, sent, wakeTone.length - sent, AudioTrack.WRITE_BLOCKING);
+							if (n <= 0) break;
+							sent += n;
+						}
+						if (pttActive) {
+							short[] voxSettle = new short[Math.max(1, rate / 10)];
+						output.write(voxSettle, 0, voxSettle.length, AudioTrack.WRITE_BLOCKING);
+						}
+					}
 					while (pttActive && pttRecord == input && pttTrack == output) {
 						int count = input.read(frame, 0, frame.length, AudioRecord.READ_BLOCKING);
 						if (count < 0) break;
 						if (count > 0) {
+							// Apply consistent software microphone gain with a soft limiter.
+							for (int i = 0; i < count; i++) {
+								double amplified = frame[i] * (double) pttMicGain;
+								double magnitude = Math.abs(amplified);
+								if (magnitude > 28000.0) magnitude = 28000.0 + (magnitude - 28000.0) * 0.18;
+								int limited = (int)Math.min(32767.0, magnitude);
+								frame[i] = (short)(amplified < 0 ? -limited : limited);
+							}
 							// Quiet dual-tone marker identifies OR-originated analogue speech.
 							// It is mixed below the voice level and never enters modem data TX.
 							for (int i = 0; i < count; i++, pilotSampleIndex++) {
@@ -1684,6 +1706,8 @@ public class MainActivity extends AppCompatActivity {
 		edit.putBoolean("vibrationEnabled", vibrationEnabled);
 		edit.putBoolean("messageSoundEnabled", messageSoundEnabled);
 		edit.putInt("audioRouteMode", audioRouteMode);
+		edit.putFloat("pttMicGain", pttMicGain);
+		edit.putBoolean("pttWakeToneEnabled", pttWakeToneEnabled);
 		edit.putInt("vibrationDuration", vibrationDuration);
 		edit.putInt("vibrationPause", vibrationPause);
 		edit.putInt("vibrationRepeats", vibrationRepeats);
@@ -1734,6 +1758,8 @@ public class MainActivity extends AppCompatActivity {
 			vibrationEnabled = pref.getBoolean("vibrationEnabled", true);
 			messageSoundEnabled = pref.getBoolean("messageSoundEnabled", true);
 			audioRouteMode = pref.getInt("audioRouteMode", ROUTE_AUTO);
+			pttMicGain = Math.max(1.0f, Math.min(5.0f, pref.getFloat("pttMicGain", 2.0f)));
+			pttWakeToneEnabled = pref.getBoolean("pttWakeToneEnabled", true);
 			vibrationDuration = pref.getInt("vibrationDuration", 180);
 			vibrationPause = pref.getInt("vibrationPause", 120);
 			vibrationRepeats = pref.getInt("vibrationRepeats", 2);
@@ -2736,12 +2762,13 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void showInputSettingsMenu() {
-		String[] rows = {getString(R.string.audio_source), getString(R.string.channel)};
+		String[] rows = {getString(R.string.audio_source), getString(R.string.channel), getString(R.string.ptt_audio_settings)};
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
 				.setTitle(R.string.input)
 				.setItems(rows, (dialog, which) -> {
 					if (which == 0) showAudioSourceSettings();
-					else showInputChannelSettings();
+					else if (which == 1) showInputChannelSettings();
+					else showPttAudioSettings();
 				}).setNegativeButton(R.string.back, (dialog, which) -> showAudioSettingsMenu()).show();
 	}
 
