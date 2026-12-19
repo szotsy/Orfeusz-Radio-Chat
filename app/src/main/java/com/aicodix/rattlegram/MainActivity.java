@@ -1732,6 +1732,7 @@ public class MainActivity extends AppCompatActivity {
 	@Override
 	protected void onCreate(Bundle state) {
 		super.onCreate(state);
+		configuredPttKeyCode = getPreferences(Context.MODE_PRIVATE).getInt("or_physical_ptt_key", KeyEvent.KEYCODE_UNKNOWN);
 		messages = new MessageAdapter(this);
 		audioSource = MediaRecorder.AudioSource.DEFAULT;
 		final int defaultSampleRate = 8000;
