@@ -1920,8 +1920,8 @@ public class MainActivity extends AppCompatActivity {
 				if (failedHeader.length > 2 && failedHeader[2].equals(getString(R.string.decoding_failed))) {
 					if (ensureCallSign()) {
 						if (privateMode && activePrivatePartner != null) {
-							String id = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-							String wire = "ORMSG1|D|" + activePrivatePartner + "|" + id + "|ORCTRL1|RESEND|P";
+							String resendId = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+							String wire = "ORMSG1|D|" + activePrivatePartner + "|" + resendId + "|ORCTRL1|RESEND|P";
 							transmitRawPayload(wire);
 						} else {
 							transmitRawPayload("ORCTRL1|RESEND|G");
