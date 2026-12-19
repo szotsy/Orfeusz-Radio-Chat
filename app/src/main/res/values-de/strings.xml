@@ -167,4 +167,13 @@ Nur die decodierten Textnachrichten werden dauerhaft auf deinem Gerät gespeiche
     <string name="ping_response">Ping-Antwort empfangen</string>
     <string name="audio_level_meter">AUDIOPEGEL</string>
     <string name="receive_signal_meter">EMPFANGSPEGEL</string>
+    <string name="ptt_key_title">Physische PTT-Taste</string>
+    <string name="ptt_key_prompt">Drücke die gewünschte Hardwaretaste. Gedrückt halten zum Senden, loslassen zum Beenden.</string>
+    <string name="ptt_key_press_now">Drücke jetzt die gewünschte Hardwaretaste.</string>
+    <string name="ptt_key_capture">Taste auswählen</string>
+    <string name="ptt_key_clear">Taste löschen</string>
+    <string name="ptt_key_not_set">Nicht konfiguriert</string>
+    <string name="ptt_key_current">Ausgewählte Taste: %1$s</string>
+    <string name="ptt_key_saved">PTT-Taste gespeichert: %1$s</string>
+    <string name="ptt_key_forbidden">Die Auflegen-Taste kann nicht als PTT verwendet werden.</string>
 </resources>
