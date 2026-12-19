@@ -654,6 +654,8 @@ public class MainActivity extends AppCompatActivity {
 								handleNetworkPong(receivedSender, receivedText);
 							} else if (receivedText.equals("ORCTRL1|RESEND|G")) {
 								resendLastGroupMessage(receivedSender);
+							} else if (receivedText.startsWith("ORCTRL1|GPS|G|")) {
+								handleGroupGpsRequest(receivedSender, receivedText);
 							} else if (receivedText.startsWith("ORMSG1|D|")) {
 								handlePrivateMessage(receivedSender, receivedText, receivedQuality);
 							} else if (receivedText.startsWith("ORMSG1|A|")) {
@@ -2323,8 +2325,22 @@ public class MainActivity extends AppCompatActivity {
 			.setView(scroll).setNegativeButton(R.string.close, null).show();
 	}
 	private void requestPartnerLocation(String partner) {
-		android.widget.Toast.makeText(this, "GPS-helyzet lekérése: " + partner, android.widget.Toast.LENGTH_SHORT).show();
-		sendPrivateMessage(partner, "ORCTRL1|GPS|P");
+		if (partner == null || partner.trim().isEmpty() || !ensureCallSign()) return;
+		String target = partner.trim().toUpperCase(Locale.ROOT);
+		android.widget.Toast.makeText(this, "GPS-helyzet lekérése: " + target, android.widget.Toast.LENGTH_SHORT).show();
+		addLine(callSign.trim(), getString(R.string.gps_request_notice, target));
+		transmitRawPayload("ORCTRL1|GPS|G|" + target);
+	}
+
+	private void handleGroupGpsRequest(String requester, String wire) {
+		String[] parts = wire.split("\\|", 4);
+		if (parts.length != 4 || !parts[0].equals("ORCTRL1") || !parts[1].equals("GPS")
+				|| !parts[2].equals("G") || !parts[3].trim().equalsIgnoreCase(callSign.trim())
+				|| requester.equalsIgnoreCase(callSign)) return;
+		boolean sharingAllowed = getPreferences(Context.MODE_PRIVATE).getBoolean("or_gps_sharing_enabled", true);
+		if (!sharingAllowed) return;
+		addLine(requester, getString(R.string.gps_request_notice, requester));
+		handler.postDelayed(this::requestLocationForSharing, 900L);
 	}
 	private void openPrivateChat(String partner) {
 		if (partner == null || partner.trim().isEmpty()) return;
