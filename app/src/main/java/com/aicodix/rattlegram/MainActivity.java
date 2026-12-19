@@ -1699,6 +1699,16 @@ public class MainActivity extends AppCompatActivity {
 	@Override
 	protected void onCreate(Bundle state) {
 		super.onCreate(state);
+		// Allow the radio interface to remain usable over the secure keyguard.
+		// Do not dismiss the user's PIN/pattern/password lock.
+		if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+			setShowWhenLocked(true);
+			setTurnScreenOn(true);
+		} else {
+			getWindow().addFlags(
+					android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+							| android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+		}
 		configuredPttKeyCode = getPreferences(Context.MODE_PRIVATE).getInt("or_physical_ptt_key", KeyEvent.KEYCODE_UNKNOWN);
 		messages = new MessageAdapter(this);
 		audioSource = MediaRecorder.AudioSource.DEFAULT;
