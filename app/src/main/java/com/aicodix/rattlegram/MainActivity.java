@@ -2360,6 +2360,17 @@ public class MainActivity extends AppCompatActivity {
 			privateHeaderTitle.setTextColor(getColor(R.color.white)); privateHeaderTitle.setTextSize(15);
 			privateHeaderTitle.setTypeface(null, android.graphics.Typeface.BOLD);
 			privateHeader.addView(privateHeaderTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+			View[] privateHeaderActions = {binding.pingButton, binding.partnersButton,
+					binding.sendLocationButton, binding.deleteMessagesButton};
+			ViewGroup controlsRow = (ViewGroup) binding.callsignLayout.getParent();
+			for (View action : privateHeaderActions) {
+				if (action.getParent() instanceof ViewGroup) ((ViewGroup) action.getParent()).removeView(action);
+				LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
+						(int)(38 * getResources().getDisplayMetrics().density),
+						(int)(40 * getResources().getDisplayMetrics().density));
+				actionParams.leftMargin = (int)(2 * getResources().getDisplayMetrics().density);
+				privateHeader.addView(action, actionParams);
+			}
 			TextView channelLabel = new TextView(this);
 			channelLabel.setText("CH"); channelLabel.setTextColor(getColor(R.color.or_text_secondary));
 			channelLabel.setTextSize(14); channelLabel.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -2400,7 +2411,7 @@ public class MainActivity extends AppCompatActivity {
 		privateChannelInput.setText(savedPrivateChannel);
 		if (savedPrivateChannel.trim().isEmpty()) showPrivateChannelDialog(activePrivatePartner);
 		else showPrivateReturnChannelDialog(activePrivatePartner, savedPrivateChannel);
-		((View) binding.callsignLayout.getParent()).setVisibility(View.GONE);
+		binding.callsignLayout.setVisibility(View.GONE);
 		LinearLayout root = (LinearLayout) binding.getRoot();
 		if (privateHeader.getParent() == null) root.addView(privateHeader, 1);
 		privateMessageAdapter = new MessageAdapter(this, privateDisplayMessages);
@@ -2490,7 +2501,19 @@ public class MainActivity extends AppCompatActivity {
 		if (privateBackHint != null) { privateBackHint.setVisibility(View.GONE); privateBackHint.setTranslationX(0f); }
 		if (privateHeader != null && privateHeader.getParent() instanceof ViewGroup)
 			((ViewGroup) privateHeader.getParent()).removeView(privateHeader);
-		((View) binding.callsignLayout.getParent()).setVisibility(View.VISIBLE);
+		View[] groupHeaderActions = {binding.pingButton, binding.partnersButton,
+				binding.sendLocationButton, binding.deleteMessagesButton};
+		ViewGroup controlsRow = (ViewGroup) binding.callsignLayout.getParent();
+		for (View action : groupHeaderActions) {
+			if (action.getParent() instanceof ViewGroup) ((ViewGroup) action.getParent()).removeView(action);
+			LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
+					(int)(44 * getResources().getDisplayMetrics().density),
+					(int)(44 * getResources().getDisplayMetrics().density));
+			if (action != binding.pingButton)
+				actionParams.leftMargin = (int)(2 * getResources().getDisplayMetrics().density);
+			controlsRow.addView(action, actionParams);
+		}
+		binding.callsignLayout.setVisibility(View.VISIBLE);
 		binding.callsignLayout.setHint(getString(R.string.group_channel));
 		binding.callsignInput.setHint(getString(R.string.group_channel));
 		binding.callsignInput.setInputType(InputType.TYPE_CLASS_NUMBER);
