@@ -1919,10 +1919,13 @@ public class MainActivity extends AppCompatActivity {
 				String[] failedHeader = failedLines[0].split(" - ", 3);
 				if (failedHeader.length > 2 && failedHeader[2].equals(getString(R.string.decoding_failed))) {
 					if (ensureCallSign()) {
-						if (privateMode && activePrivatePartner != null)
-							sendPrivateMessage(activePrivatePartner, "ORCTRL1|RESEND|P");
-						else
-							transmitMessage("ORCTRL1|RESEND|G");
+						if (privateMode && activePrivatePartner != null) {
+							String id = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+							String wire = "ORMSG1|D|" + activePrivatePartner + "|" + id + "|ORCTRL1|RESEND|P";
+							transmitRawPayload(wire);
+						} else {
+							transmitRawPayload("ORCTRL1|RESEND|G");
+						}
 						android.widget.Toast.makeText(this, R.string.resend_request_sent, android.widget.Toast.LENGTH_SHORT).show();
 					}
 					return true;
