@@ -48,6 +48,9 @@
     <string name="source_camcorder">Kameramikrofon</string>
     <string name="source_voice_recognition">Beszédfelismerési hangforrás</string>
     <string name="source_unprocessed">Nyers hang</string>
+    <string name="ptt_audio_settings">PTT mikrofon és VOX hang</string>
+    <string name="ptt_mic_gain_value">Mikrofonerősítés: %1$.1fx</string>
+    <string name="ptt_vox_wake_tone">VOX ébresztőhang küldése a PTT lenyomásakor</string>
     <string name="leading_noise">VOX nyitás</string>
     <string name="vox_settings">VOX beállítások</string>
     <string name="vox_opening_time">VOX nyitási idő</string>
