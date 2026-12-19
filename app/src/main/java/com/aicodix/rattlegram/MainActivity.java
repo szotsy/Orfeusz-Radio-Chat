@@ -1275,7 +1275,7 @@ public class MainActivity extends AppCompatActivity {
 						for (int i = 0; i < toneLength; i++) {
 							double fade = Math.min(1.0, Math.min(i / Math.max(1.0, rate * 0.01),
 								(toneLength - i) / Math.max(1.0, rate * 0.01)));
-							wakeTone[i] = (short)(5000.0 * fade * Math.sin(2.0 * Math.PI * 1500.0 * i / rate));
+							wakeTone[i] = (short)(5000.0 * fade * Math.sin(2.0 * Math.PI * 2500.0 * i / rate));
 						}
 						int sent = 0;
 						while (pttActive && sent < wakeTone.length) {
