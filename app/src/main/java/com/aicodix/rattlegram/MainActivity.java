@@ -1923,6 +1923,7 @@ public class MainActivity extends AppCompatActivity {
 							sendPrivateMessage(activePrivatePartner, "ORCTRL1|RESEND|P");
 						else
 							transmitMessage("ORCTRL1|RESEND|G");
+						android.widget.Toast.makeText(this, R.string.resend_request_sent, android.widget.Toast.LENGTH_SHORT).show();
 					}
 					return true;
 				}
