@@ -129,6 +129,7 @@ public class MainActivity extends AppCompatActivity {
 	private final Random colorRandom = new Random();
 	private final Random pingRandom = new Random();
 	private final Set<String> seenNetworkPings = new LinkedHashSet<>();
+	private final Set<String> seenNetworkPongResponses = new LinkedHashSet<>();
 	private final Map<String,Long> activeNetworkPings = new HashMap<>();
 	private final Set<String> partners = new LinkedHashSet<>();
 	private String activePrivatePartner;
@@ -2107,11 +2108,8 @@ public class MainActivity extends AppCompatActivity {
 		while (activeNetworkPings.size() > 8) activeNetworkPings.remove(activeNetworkPings.keySet().iterator().next());
 		seenNetworkPings.add(id);
 		addLine(callSign.trim(), getString(R.string.sent_ping));
-		// Preserve legacy availability discovery, then run one bounded ping round.
-		transmitRawPayload("ORHELLO1|" + callSign.trim());
-		handler.postDelayed(() -> {
-			if (activeNetworkPings.containsKey(id)) transmitRawPayload("ORPING1|" + id + "|" + callSign.trim());
-		}, 1400L);
+		// A single broadcast ping replaces the old HELLO + delayed PING pair.
+		transmitRawPayload("ORPING1|" + id + "|" + callSign.trim());
 		handler.postDelayed(() -> activeNetworkPings.remove(id), 30000L);
 	}
 
@@ -2143,8 +2141,12 @@ public class MainActivity extends AppCompatActivity {
 		String id = parts[1].toUpperCase(Locale.ROOT);
 		Long startedAt = activeNetworkPings.get(id);
 		if (startedAt == null || System.currentTimeMillis() - startedAt > 30000L) return;
+		String responderKey = id + "|" + sender.toUpperCase(Locale.ROOT);
+		if (!seenNetworkPongResponses.add(responderKey)) return;
+		while (seenNetworkPongResponses.size() > 128)
+			seenNetworkPongResponses.remove(seenNetworkPongResponses.iterator().next());
 		addPartner(sender);
-		addLine(sender, getString(R.string.ping_response));
+		addLine(sender, getString(R.string.availability_message, sender));
 	}
 	private void resendLastGroupMessage(String requester) {
 		long now = System.currentTimeMillis();
