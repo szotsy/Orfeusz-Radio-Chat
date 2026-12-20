@@ -197,7 +197,9 @@ The resulting text message from the COFDMTV decoder is the only data that gets s
     <string name="image_private_only">Images can only be sent in a private chat.</string>
     <string name="image_sending">Sending compressed image (%1$d bytes, %2$d packets)…</string>
     <string name="image_send_failed">The image could not be prepared for radio transmission.</string>
-    <string name="image_receiving_label">Image incoming, please do not send another message.</string>
+    <string name="image_receiving_label">Image incoming…</string>
+    <string name="image_receiving_progress">Receiving image: %1$s/%2$s packets.</string>
+    <string name="image_receive_failed_progress">Image incomplete: only %1$s/%2$s packets received. The missing data cannot be reconstructed; ask the sender to resend.</string>
     <string name="image_message_label">📷 Image</string>
     <string name="image_receive_failed">Image transfer failed. Please ask the sender to send it again.</string>
 
