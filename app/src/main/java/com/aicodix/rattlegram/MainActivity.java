@@ -2745,7 +2745,7 @@ public class MainActivity extends AppCompatActivity {
 		privateDisplayMessages.clear();
 		String previousDate = "";
 		for (String item : privateChatMessages) {
-			String[] parts = item.split("\\|", 6);
+			String[] parts = item.split("\\|", 7);
 			if (parts.length < 3) continue;
 			String itemDate = parts.length >= 5 ? parts[4] : todayDatePrefix();
 			if (!itemDate.equals(previousDate)) {
@@ -2754,10 +2754,16 @@ public class MainActivity extends AppCompatActivity {
 			}
 			String sender = parts[0].equals("O") ? (callSign == null ? "" : callSign.trim()) : activePrivatePartner;
 			String sentTime = "";
-			try { if (parts.length >= 5) sentTime = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(Long.parseLong(parts[4]))); } catch (Exception ignored) { }
+			String quality = null;
+			// Stored layout: direction|id|body|state|date|timestamp|quality.
+			// Older records may have quality in field 5 without a timestamp.
+			if (parts.length >= 6) {
+				try { sentTime = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(Long.parseLong(parts[5]))); }
+				catch (NumberFormatException legacyQuality) { quality = parts[5]; }
+			}
+			if (parts.length >= 7) quality = parts[6];
 			String entry = getString(R.string.title_message, sentTime, sender,
 					parts[0].equals("O") ? getString(R.string.transmitted) : getString(R.string.received), decodePrivateBody(item));
-			String quality = parts.length >= 6 ? parts[5] : null;
 			privateDisplayMessages.add((parts[0].equals("O") ? OUTGOING_MARKER + (parts.length >= 4 && parts[3].equals("delivered") ? DELIVERED_MARKER : "") : "")
 					+ qualityPrefix(quality) + entry);
 		}
