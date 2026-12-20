@@ -34,8 +34,6 @@ import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
 import android.media.MediaRecorder;
-import android.media.audiofx.NoiseSuppressor;
-import android.media.audiofx.AutomaticGainControl;
 import android.os.Build;
 import android.os.Bundle;
 import android.net.Uri;
@@ -96,7 +94,6 @@ import com.aicodix.rattlegram.databinding.ActivityMainBinding;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -475,28 +472,6 @@ public class MainActivity extends AppCompatActivity {
 	private final Handler receivedSpeechVolumeHandler = new Handler(Looper.getMainLooper());
 	private int previousMediaVolume = -1;
 	private boolean mediaVolumeBoostActive;
-	private volatile boolean digitalReceiveActive;
-	// Hold a short receive pre-roll so a modem sync/preamble can be classified before audio playback.
-	private final ArrayDeque<short[]> pendingVoiceFrames = new ArrayDeque<>();
-	private static final int VOICE_PREROLL_FRAMES = 6;
-	private volatile long digitalMuteUntilMs;
-	// Analogue receive squelch: open above this PCM RMS level, close with hysteresis.
-	private static final double VOICE_SQUELCH_OPEN_RMS = 700.0;
-	private static final double VOICE_SQUELCH_CLOSE_RMS = 480.0;
-	private static final long VOICE_SQUELCH_HANGOVER_MS = 220L;
-	private boolean voiceSquelchOpen;
-	private long voiceSquelchLastAboveThresholdMs;
-	private volatile boolean pttActive;
-	private int configuredPttKeyCode;
-	private boolean capturingPttKey;
-	private boolean physicalPttKeyDown;
-	private volatile AudioRecord pttRecord;
-	private volatile AudioTrack pttTrack;
-	private Thread pttThread;
-	private NoiseSuppressor pttNoiseSuppressor;
-	private AutomaticGainControl pttAutomaticGainControl;
-	private float pttMicGain = 2.0f;
-	private boolean pttWakeToneEnabled = false;
 	private static final int ROUTE_AUTO = 0;
 	private static final int ROUTE_JACK = 1;
 	private static final int ROUTE_INTERNAL = 2;
@@ -602,113 +577,39 @@ public class MainActivity extends AppCompatActivity {
 	private native void destroyDecoder();
 
 	private final AudioRecord.OnRecordPositionUpdateListener recordListener = new AudioRecord.OnRecordPositionUpdateListener() {
-		@Override
-		public void onMarkerReached(AudioRecord ignore) { }
-
-		@Override
-		public void onPeriodicNotification(AudioRecord source) {
+		@Override public void onMarkerReached(AudioRecord ignore) { }
+		@Override public void onPeriodicNotification(AudioRecord source) {
 			if (source != audioRecord || recordBuffer == null) return;
 			int samplesRead = 0;
 			while (samplesRead < recordBuffer.length) {
 				int count = source.read(recordBuffer, samplesRead, recordBuffer.length - samplesRead, AudioRecord.READ_BLOCKING);
-				if (count <= 0) {
-					android.util.Log.w("OrfeuszAudio", "AudioRecord read stopped: " + count + ", collected " + samplesRead + "/" + recordBuffer.length);
-					return;
-				}
+				if (count <= 0) return;
 				samplesRead += count;
 			}
-			// During PTT, ignore the radio input completely. The phone microphone
-			// is transmitting to the jack output; feeding that same interval into
-			// the modem/voice receiver can decode local TX leakage and cause feedback.
-			if (pttActive) {
-				voiceSquelchOpen = false;
-				stopReceivedSpeechPlayback();
-				return;
-			}
-			long receiveNow = android.os.SystemClock.elapsedRealtime();
+			updateReceiveLevel(recordBuffer);
 			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
-				updateReceiveLevel(recordBuffer);
-				// Delay analogue playback by 300 ms. The modem synchronizer needs
-				// its initial OFDM symbol to identify a digital burst; immediate
-				// playback leaks that preamble before STATUS_SYNC can mute it.
-				pendingVoiceFrames.addLast(Arrays.copyOf(recordBuffer, recordBuffer.length));
-				while (pendingVoiceFrames.size() > VOICE_PREROLL_FRAMES) {
-					short[] candidate = pendingVoiceFrames.removeFirst();
-					long now = android.os.SystemClock.elapsedRealtime();
-					if (!digitalReceiveActive && now >= digitalMuteUntilMs
-							&& !pttActive && passesVoiceSquelch(candidate)) {
-						playReceivedSpeech(candidate);
-					} else {
-						voiceSquelchOpen = false;
-						stopReceivedSpeechPlayback();
-					}
-				}
+				playReceivedSpeech(recordBuffer);
 				return;
 			}
 			int status = processDecoder();
-			final int STATUS_OKAY = 0;
-			final int STATUS_FAIL = 1;
-			final int STATUS_SYNC = 2;
-			final int STATUS_DONE = 3;
-			final int STATUS_HEAP = 4;
-			final int STATUS_NOPE = 5;
-			final int STATUS_PING = 6;
-			// SYNC is the modem's positive indication that a digital transmission
-			// has been detected. Keep muting through intermediate OKAY frames until
-			// the decoder reports a terminal state, so modem audio never reaches the speaker.
-			boolean modemActivity = status == STATUS_SYNC || status == STATUS_FAIL
-					|| status == STATUS_DONE || status == STATUS_NOPE || status == STATUS_PING;
-			if (modemActivity) {
-				pendingVoiceFrames.clear();
-				digitalMuteUntilMs = android.os.SystemClock.elapsedRealtime() + 1200L;
-			}
-			boolean digitalFrame = digitalReceiveActive || modemActivity
-					|| android.os.SystemClock.elapsedRealtime() < digitalMuteUntilMs;
-			if (status == STATUS_SYNC) digitalReceiveActive = true;
-			// Hold every receive frame, including frames that triggered decoder
-			// processing. Never play the current frame before its modem status is known.
-			if (!digitalFrame && !pttActive) {
-				pendingVoiceFrames.addLast(Arrays.copyOf(recordBuffer, recordBuffer.length));
-				while (pendingVoiceFrames.size() > VOICE_PREROLL_FRAMES) {
-					short[] candidate = pendingVoiceFrames.removeFirst();
-					long now = android.os.SystemClock.elapsedRealtime();
-					if (!digitalReceiveActive && now >= digitalMuteUntilMs && passesVoiceSquelch(candidate))
-						playReceivedSpeech(candidate);
-					else {
-						voiceSquelchOpen = false;
-						stopReceivedSpeechPlayback();
-					}
-				}
-			} else {
-				pendingVoiceFrames.clear();
-				voiceSquelchOpen = false;
-				stopReceivedSpeechPlayback();
-			}
-			updateReceiveLevel(recordBuffer);
+			final int STATUS_OKAY = 0, STATUS_FAIL = 1, STATUS_SYNC = 2, STATUS_DONE = 3, STATUS_HEAP = 4, STATUS_NOPE = 5, STATUS_PING = 6;
+			playReceivedSpeech(recordBuffer);
 			switch (status) {
-				case STATUS_OKAY:
-					break;
-				case STATUS_FAIL:
-					handler.post(() -> setStatus(getString(R.string.preamble_fail), true));
-					break;
+				case STATUS_OKAY: break;
+				case STATUS_FAIL: handler.post(() -> setStatus(getString(R.string.preamble_fail), true)); break;
 				case STATUS_NOPE:
 					stagedDecoder(stagedCFO, stagedMode, stagedCall);
 					final String unsupportedSender = new String(stagedCall).trim();
 					final String unsupportedInfo = getString(R.string.preamble_nope, stagedMode[0]);
-					handler.post(() -> addLine(unsupportedSender, unsupportedInfo));
-					break;
+					handler.post(() -> addLine(unsupportedSender, unsupportedInfo)); break;
 				case STATUS_PING:
 					stagedDecoder(stagedCFO, stagedMode, stagedCall);
 					final String pingSender = new String(stagedCall).trim();
-					handler.post(() -> addLine(pingSender, getString(R.string.preamble_ping)));
-					break;
+					handler.post(() -> addLine(pingSender, getString(R.string.preamble_ping))); break;
 				case STATUS_HEAP:
 					handler.post(() -> setStatus(getString(R.string.heap_error)));
-					try { source.stop(); } catch (IllegalStateException ignored) { }
-					break;
-				case STATUS_SYNC:
-					stagedDecoder(stagedCFO, stagedMode, stagedCall);
-					break;
+					try { source.stop(); } catch (IllegalStateException ignored) { } break;
+				case STATUS_SYNC: stagedDecoder(stagedCFO, stagedMode, stagedCall); break;
 				case STATUS_DONE:
 					int result = fetchDecoder(payload);
 					if (result < 0) {
@@ -719,81 +620,22 @@ public class MainActivity extends AppCompatActivity {
 						final String receivedText = new String(payload, StandardCharsets.UTF_8).trim();
 						final String receivedQuality = qualityColor(fetchDecoderQuality());
 						handler.post(() -> {
-							if (!callSign.isEmpty() && receivedSender.equalsIgnoreCase(callSign)) {
-								addLine(receivedSender, getString(R.string.message_forwarded));
-							} else if (receivedText.startsWith("ORHELLO1|")) {
-								if (receivedText.substring(9).trim().equalsIgnoreCase(receivedSender)) { addPartner(receivedSender); addLine(receivedSender, getString(R.string.availability_message, receivedSender)); }
-							} else if (receivedText.startsWith("ORPING1|")) {
-								handleNetworkPing(receivedSender, receivedText);
-							} else if (receivedText.startsWith("ORPONG1|")) {
-								handleNetworkPong(receivedSender, receivedText);
-							} else if (receivedText.startsWith("ORCTRL1|RESEND|G|")) {
-								String[] request = receivedText.split("\\|", 5);
-								if (request.length == 5) resendLastGroupMessage(receivedSender, request[3], request[4]);
-							} else if (receivedText.equals("ORCTRL1|RESEND|G")) {
-								resendLastGroupMessage(receivedSender, callSign, "0");
-							} else if (receivedText.startsWith("ORCTRL1|GPS|G|")) {
-								handleGroupGpsRequest(receivedSender, receivedText);
-							} else if (receivedText.startsWith("ORMSG1|D|")) {
-								handlePrivateMessage(receivedSender, receivedText, receivedQuality);
-							} else if (receivedText.startsWith("ORMSG1|A|")) {
-								handlePrivateAck(receivedSender, receivedText);
-							} else if (receivedText.startsWith(LOCATION_PAYLOAD_PREFIX)) {
-								displayReceivedLocation(receivedSender, receivedText);
-							} else {
-								addPartner(receivedSender);
-								addMessage(receivedSender, getString(R.string.received), receivedText, receivedQuality);
-							}
+							if (!callSign.isEmpty() && receivedSender.equalsIgnoreCase(callSign)) addLine(receivedSender, getString(R.string.message_forwarded));
+							else if (receivedText.startsWith("ORHELLO1|")) { if (receivedText.substring(9).trim().equalsIgnoreCase(receivedSender)) { addPartner(receivedSender); addLine(receivedSender, getString(R.string.availability_message, receivedSender)); } }
+							else if (receivedText.startsWith("ORPING1|")) handleNetworkPing(receivedSender, receivedText);
+							else if (receivedText.startsWith("ORPONG1|")) handleNetworkPong(receivedSender, receivedText);
+							else if (receivedText.startsWith("ORCTRL1|RESEND|G|")) { String[] request = receivedText.split("\\|", 5); if (request.length == 5) resendLastGroupMessage(receivedSender, request[3], request[4]); }
+							else if (receivedText.equals("ORCTRL1|RESEND|G")) resendLastGroupMessage(receivedSender, callSign, "0");
+							else if (receivedText.startsWith("ORCTRL1|GPS|G|")) handleGroupGpsRequest(receivedSender, receivedText);
+							else if (receivedText.startsWith("ORMSG1|D|")) handlePrivateMessage(receivedSender, receivedText, receivedQuality);
+							else if (receivedText.startsWith("ORMSG1|A|")) handlePrivateAck(receivedSender, receivedText);
+							else if (receivedText.startsWith(LOCATION_PAYLOAD_PREFIX)) displayReceivedLocation(receivedSender, receivedText);
+							else { addPartner(receivedSender); addMessage(receivedSender, getString(R.string.received), receivedText, receivedQuality); }
 						});
-					}
-					break;
-			}
-			if (status == STATUS_DONE || status == STATUS_FAIL || status == STATUS_NOPE
-					|| status == STATUS_PING || status == STATUS_HEAP) {
-				digitalReceiveActive = false;
-				voiceSquelchOpen = false;
-				pendingVoiceFrames.clear();
-				stopReceivedSpeechPlayback();
+					} break;
 			}
 		}
 	};
-
-	// OR-only analogue voice marker: two simultaneous low-level pilot tones.
-	// Only the OR PTT path adds these tones; ordinary radio speech does not.
-	private boolean hasOrVoicePilot(short[] samples) {
-		if (samples == null || samples.length < 128 || recordRate <= 0) return false;
-		int channels = recordChannel == 0 ? 1 : 2;
-		int count = Math.min(samples.length / channels, 2048);
-		if (count < 128) return false;
-		double rmsSum = 0.0;
-		double[] mono = new double[count];
-		for (int i = 0; i < count; i++) {
-			double value = channels == 2
-					? (((int)samples[i * 2] + (int)samples[i * 2 + 1]) * 0.5)
-					: samples[i];
-			mono[i] = value;
-			rmsSum += value * value;
-		}
-		double rms = Math.sqrt(rmsSum / count);
-		if (rms < 80.0) return false;
-		// Only the brief PTT wake burst is tone-detected. Speech itself is
-		// classified separately, so no continuous audible pilot is needed.
-		double wake = goertzelAmplitude(mono, count, 2500.0, recordRate);
-		return wake > Math.max(140.0, rms * 0.12);
-	}
-
-	private double goertzelAmplitude(double[] samples, int count, double frequency, int sampleRate) {
-		double coefficient = 2.0 * Math.cos(2.0 * Math.PI * frequency / sampleRate);
-		double q0, q1 = 0.0, q2 = 0.0;
-		for (int i = 0; i < count; i++) {
-			double window = 0.5 - 0.5 * Math.cos(2.0 * Math.PI * i / Math.max(1, count - 1));
-			q0 = coefficient * q1 - q2 + samples[i] * window;
-			q2 = q1;
-			q1 = q0;
-		}
-		double power = q1 * q1 + q2 * q2 - coefficient * q1 * q2;
-		return 2.0 * Math.sqrt(Math.max(0.0, power)) / count;
-	}
 
 	private boolean looksLikeSpeech(short[] samples) {
 		if (samples == null || samples.length < 128 || recordRate <= 0) return false;
@@ -882,35 +724,8 @@ public class MainActivity extends AppCompatActivity {
 			voiceWarningHandler.removeCallbacks(hideVoiceWarning);
 			voiceWarningHandler.postDelayed(hideVoiceWarning, 1200L);
 		}
-	}
-
-	private boolean passesVoiceSquelch(short[] samples) {
-		// Keep the proven level-based analogue squelch. Spectral speech classification
-		// was too aggressive for narrow-band radio audio and suppressed real speech.
-		if (samples == null || samples.length == 0) return false;
-		int channels = recordChannel == 0 ? 1 : 2;
-		int count = samples.length / channels;
-		if (count <= 0) return false;
-		long sumSquares = 0L;
-		for (int i = 0; i < count; i++) {
-			int sample = channels == 1 ? samples[i]
-					: (((int) samples[i * 2] + (int) samples[i * 2 + 1]) / 2);
-			sumSquares += (long) sample * sample;
-		}
-		double rms = Math.sqrt((double) sumSquares / count);
-		long now = android.os.SystemClock.elapsedRealtime();
-		if (rms >= VOICE_SQUELCH_OPEN_RMS) {
-			voiceSquelchOpen = true;
-			voiceSquelchLastAboveThresholdMs = now;
-		} else if (voiceSquelchOpen && rms < VOICE_SQUELCH_CLOSE_RMS
-				&& now - voiceSquelchLastAboveThresholdMs > VOICE_SQUELCH_HANGOVER_MS) {
-			voiceSquelchOpen = false;
-		}
-		return voiceSquelchOpen;
-	}
-
-	private void playReceivedSpeech(short[] samples) {
-		if (pttActive || samples == null || samples.length == 0 || recordRate <= 0) return;
+	}	private void playReceivedSpeech(short[] samples) {
+		if (samples == null || samples.length == 0 || recordRate <= 0) return;
 		boostMediaVolumeForReceivedSpeech();
 		try {
 			if (receivedSpeechTrack == null || receivedSpeechTrack.getState() != AudioTrack.STATE_INITIALIZED
@@ -929,7 +744,6 @@ public class MainActivity extends AppCompatActivity {
 					if (speaker != null && !receivedSpeechTrack.setPreferredDevice(speaker))
 						android.util.Log.w("OrfeuszVoiceRx", "Built-in speaker route preference rejected");
 				}
-			if (pttActive) return;
 			int channels = recordChannel == 0 ? 1 : 2;
 			int count = samples.length / channels;
 			if (channels == 1) {
@@ -1062,8 +876,7 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private boolean applyInputRoute(AudioRecord recorder) {
-		// Continuous modem reception must use the headset microphone only.
-		// The phone's built-in microphone is reserved for the dedicated PTT recorder.
+		// Continuous modem reception uses the selected radio input route.
 		if (recorder == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false;
 		android.media.AudioDeviceInfo headsetMic =
 				findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, true);
@@ -1075,34 +888,7 @@ public class MainActivity extends AppCompatActivity {
 		if (!accepted)
 			android.util.Log.w("OrfeuszAudio", "Headset microphone route preference rejected");
 		return accepted;
-	}
-
-	private void silencePhoneSpeakerForPtt() {
-		voiceSquelchOpen = false;
-		stopReceivedSpeechPlayback();
-		restoreMediaVolumeAfterReceivedSpeech();
-		AudioTrack alert = notificationTrack;
-		notificationTrack = null;
-		if (alert != null) {
-			try { alert.setPlaybackPositionUpdateListener(null); } catch (Exception ignored) { }
-			try { if (alert.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) alert.stop(); } catch (Exception ignored) { }
-			try { alert.release(); } catch (Exception ignored) { }
-		}
-	}
-
-	private void applyPttRadioOutputRoute(AudioTrack track) {
-		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || track == null)
-			throw new IllegalStateException("External radio audio output unavailable");
-		android.media.AudioDeviceInfo device = findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, false);
-		if (device == null)
-			device = findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, false);
-		if (device == null)
-			throw new IllegalStateException("Connect the radio audio cable before transmitting");
-		if (!track.setPreferredDevice(device))
-			throw new IllegalStateException("Could not route PTT audio to the radio cable");
-	}
-
-	private void applyOutputRoute(AudioTrack track) {
+	}	private void applyOutputRoute(AudioTrack track) {
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || track == null) return;
 		int type = audioRouteMode == ROUTE_JACK ? android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET
 				: audioRouteMode == ROUTE_INTERNAL ? android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER : -1;
@@ -1115,7 +901,7 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void playMessageNotificationTone() {
-		if (!messageSoundEnabled || pttActive || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+		if (!messageSoundEnabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
 		AudioTrack toneTrack = null;
 		try {
 			// Message alerts are hard-routed to the built-in loudspeaker, regardless of
@@ -1354,184 +1140,7 @@ public class MainActivity extends AppCompatActivity {
 		return quality == null ? "" : QUALITY_MARKER + quality + "]]";
 	}
 
-	@Override
-	public boolean dispatchKeyEvent(KeyEvent event) {
-		int keyCode = event.getKeyCode();
-		if (capturingPttKey) return super.dispatchKeyEvent(event);
-		if (configuredPttKeyCode != KeyEvent.KEYCODE_UNKNOWN && keyCode == configuredPttKeyCode) {
-			if (event.getAction() == KeyEvent.ACTION_DOWN) {
-				if (event.getRepeatCount() == 0 && !physicalPttKeyDown) {
-					physicalPttKeyDown = true;
-					startPttTransmission();
-				}
-				return true;
-			}
-			if (event.getAction() == KeyEvent.ACTION_UP) {
-				physicalPttKeyDown = false;
-				stopPttTransmission();
-				return true;
-			}
-		}
-		return super.dispatchKeyEvent(event);
-	}
-
-	private void startPttTransmission() {
-		if (pttActive) return;
-		if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-			android.widget.Toast.makeText(this, R.string.audio_permission_denied, android.widget.Toast.LENGTH_SHORT).show();
-			return;
-		}
-		if (audioTrack != null && audioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
-			android.widget.Toast.makeText(this, R.string.ptt_wait_digital, android.widget.Toast.LENGTH_SHORT).show();
-			return;
-		}
-		// Keep the jack receiver running while the dedicated phone microphone
-		// is opened for PTT. The two capture paths remain independent.
-		final int rate = outputRate > 0 ? outputRate : 8000;
-		final int minInput = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-		final int minOutput = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-		if (minInput <= 0 || minOutput <= 0) {
-			android.widget.Toast.makeText(this, R.string.audio_setup_failed, android.widget.Toast.LENGTH_SHORT).show();
-			return;
-		}
-		// Use mutually exclusive capture states: stop the jack receiver before
-		// opening the phone microphone. Two simultaneous AudioRecord instances
-		// can be mixed or arbitrated by Android and cause feedback/failed PTT.
-		pttActive = true;
-		stopListening();
-		silencePhoneSpeakerForPtt();
-		AudioRecord recorder = null;
-		AudioTrack track = null;
-		try {
-			recorder = new AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO,
-					AudioFormat.ENCODING_PCM_16BIT, Math.max(minInput * 3, rate / 3 * 2));
-			if (recorder.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("Microphone unavailable");
-			// Enable the device's native noise suppression and automatic level control when supported.
-			if (NoiseSuppressor.isAvailable()) {
-				try {
-					pttNoiseSuppressor = NoiseSuppressor.create(recorder.getAudioSessionId());
-					if (pttNoiseSuppressor != null) pttNoiseSuppressor.setEnabled(true);
-				} catch (RuntimeException effectError) {
-					android.util.Log.w("OrfeuszPTT", "Hardware noise suppression unavailable", effectError);
-					pttNoiseSuppressor = null;
-				}
-			}
-			// Use Orfeusz software gain and limiter for predictable microphone level.
-			// Device AGC is intentionally not enabled because it varies by manufacturer.
-			android.media.AudioDeviceInfo builtInMic = findAudioDevice(android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC, true);
-			if (builtInMic == null || !recorder.setPreferredDevice(builtInMic))
-				throw new IllegalStateException("Built-in microphone route unavailable");
-			android.media.AudioAttributes attributes = new android.media.AudioAttributes.Builder()
-					.setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-					.setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build();
-			AudioFormat format = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-					.setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
-			track = new AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
-					// A slightly larger queue favours clean speech over minimum latency.
-					.setBufferSizeInBytes(Math.max(minOutput * 3, rate / 3 * 2))
-					.setTransferMode(AudioTrack.MODE_STREAM).build();
-			if (track.getState() != AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("Radio output unavailable");
-			// PTT audio must never be routed through the phone loudspeaker.
-			applyPttRadioOutputRoute(track);
-			pttRecord = recorder;
-			pttTrack = track;
-			if (!pttActive) throw new IllegalStateException("PTT released during startup");
-			recorder.startRecording();
-			track.play();
-			binding.pttButton.setIconResource(R.drawable.or_ptt_mic_active);
-			binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffc62828));
-			setStatus(getString(R.string.ptt_transmitting));
-			final AudioRecord input = recorder;
-			final AudioTrack output = track;
-			pttThread = new Thread(() -> {
-				short[] frame = new short[Math.max(320, rate / 25)];
-				
-				try {
-					while (pttActive && pttRecord == input && pttTrack == output) {
-						int count = input.read(frame, 0, frame.length, AudioRecord.READ_BLOCKING);
-						if (count < 0) break;
-						if (count > 0) {
-							// Apply consistent software microphone gain with a soft limiter.
-							for (int i = 0; i < count; i++) {
-								double amplified = frame[i] * (double) pttMicGain;
-								double magnitude = Math.abs(amplified);
-								if (magnitude > 28000.0) magnitude = 28000.0 + (magnitude - 28000.0) * 0.18;
-								int limited = (int)Math.min(32767.0, magnitude);
-								frame[i] = (short)(amplified < 0 ? -limited : limited);
-							}
-
-							int written = 0;
-							while (pttActive && written < count) {
-								int n = output.write(frame, written, count - written, AudioTrack.WRITE_BLOCKING);
-								if (n <= 0) break;
-								written += n;
-							}
-						}
-					}
-				} catch (IllegalStateException e) {
-					android.util.Log.w("OrfeuszPTT", "PTT audio stream stopped", e);
-				} finally {
-					if (pttRecord == input) pttRecord = null;
-					if (pttTrack == output) pttTrack = null;
-					try { if (input.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) input.stop(); } catch (IllegalStateException ignored) { }
-					input.release();
-					try { if (output.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) output.stop(); } catch (IllegalStateException ignored) { }
-					output.release();
-					releasePttEffects();
-					runOnUiThread(() -> {
-						pttActive = false;
-						if (binding != null) {
-							binding.pttButton.setIconResource(R.drawable.or_ptt_mic);
-		updatePttButtonVisibility();
-							binding.pttButton.setContentDescription(getString(R.string.ptt_hold_to_talk));
-							binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.or_surface_high)));
-							startListening();
-						}
-					});
-				}
-			}, "OrfeuszPushToTalk");
-			pttThread.start();
-		} catch (Exception e) {
-			pttActive = false;
-			pttRecord = null;
-			pttTrack = null;
-			if (recorder != null) { try { recorder.release(); } catch (Exception ignored) { } }
-			if (track != null) { try { track.release(); } catch (Exception ignored) { } }
-			binding.pttButton.setIconResource(R.drawable.or_ptt_mic);
-			binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.or_surface_high)));
-			releasePttEffects();
-			startListening();
-			android.util.Log.e("OrfeuszPTT", "Could not start push-to-talk", e);
-			android.widget.Toast.makeText(this, R.string.ptt_start_failed, android.widget.Toast.LENGTH_LONG).show();
-		}
-	}
-
-	private void releasePttEffects() {
-		if (pttNoiseSuppressor != null) {
-			try { pttNoiseSuppressor.setEnabled(false); pttNoiseSuppressor.release(); } catch (Exception ignored) { }
-			pttNoiseSuppressor = null;
-		}
-		if (pttAutomaticGainControl != null) {
-			try { pttAutomaticGainControl.setEnabled(false); pttAutomaticGainControl.release(); } catch (Exception ignored) { }
-			pttAutomaticGainControl = null;
-		}
-	}
-
-	private void stopPttTransmission() {
-		if (!pttActive) return;
-		pttActive = false;
-		AudioRecord input = pttRecord;
-		if (input != null) {
-			try { if (input.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) input.stop(); }
-			catch (IllegalStateException ignored) { }
-		}
-		if (binding != null) {
-			binding.pttButton.setIconResource(R.drawable.or_ptt_mic);
-			binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.or_surface_high)));
-		}
-	}
-
-	private void startListening() {
+	@Override	private void startListening() {
 		if (audioRecord != null) {
 			try {
 				if (audioRecord.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
@@ -1899,8 +1508,6 @@ public class MainActivity extends AppCompatActivity {
 		edit.putBoolean("vibrationEnabled", vibrationEnabled);
 		edit.putBoolean("messageSoundEnabled", messageSoundEnabled);
 		edit.putInt("audioRouteMode", audioRouteMode);
-		edit.putFloat("pttMicGain", pttMicGain);
-		edit.putBoolean("pttWakeToneEnabled", pttWakeToneEnabled);
 		edit.putInt("vibrationDuration", vibrationDuration);
 		edit.putInt("vibrationPause", vibrationPause);
 		edit.putInt("vibrationRepeats", vibrationRepeats);
@@ -1928,7 +1535,6 @@ public class MainActivity extends AppCompatActivity {
 					android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
 							| android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
 		}
-		configuredPttKeyCode = getPreferences(Context.MODE_PRIVATE).getInt("or_physical_ptt_key", KeyEvent.KEYCODE_UNKNOWN);
 		messages = new MessageAdapter(this);
 		audioSource = MediaRecorder.AudioSource.DEFAULT;
 		final int defaultSampleRate = 8000;
@@ -1951,10 +1557,6 @@ public class MainActivity extends AppCompatActivity {
 			vibrationEnabled = pref.getBoolean("vibrationEnabled", true);
 			messageSoundEnabled = pref.getBoolean("messageSoundEnabled", true);
 			audioRouteMode = pref.getInt("audioRouteMode", ROUTE_AUTO);
-			pttMicGain = Math.max(1.0f, Math.min(5.0f, pref.getFloat("pttMicGain", 2.0f)));
-			// The radio VOX needs the short wake burst before microphone speech.
-			// Respect the user's setting; keep it enabled on fresh installations.
-			pttWakeToneEnabled = true; // Mandatory VOX opening burst, always routed to the radio jack.
 			vibrationDuration = pref.getInt("vibrationDuration", 180);
 			vibrationPause = pref.getInt("vibrationPause", 120);
 			vibrationRepeats = pref.getInt("vibrationRepeats", 2);
@@ -2047,27 +1649,6 @@ public class MainActivity extends AppCompatActivity {
 		binding.pingButton.setOnClickListener(v -> transmitAvailability());
 		binding.partnersButton.setOnClickListener(v -> showPartnerList());
 		binding.sendLocationButton.setOnClickListener(v -> requestLocationForSharing());
-		binding.pttButton.setOnTouchListener((view, event) -> {
-			switch (event.getActionMasked()) {
-				case MotionEvent.ACTION_DOWN:
-					view.getParent().requestDisallowInterceptTouchEvent(true);
-					view.setPressed(true);
-					startPttTransmission();
-					return true;
-				case MotionEvent.ACTION_UP:
-				case MotionEvent.ACTION_CANCEL:
-				case MotionEvent.ACTION_OUTSIDE:
-				case MotionEvent.ACTION_POINTER_UP:
-					view.setPressed(false);
-					stopPttTransmission();
-					view.getParent().requestDisallowInterceptTouchEvent(false);
-					view.performClick();
-					return true;
-			}
-			return true;
-		});
-		binding.pttButton.setIconResource(R.drawable.or_ptt_mic);
-		binding.pttButton.setOnClickListener(v -> { /* Press-and-hold is handled by the touch listener. */ });
 		binding.deleteMessagesButton.setOnClickListener(v -> deleteMessages());
 		TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(binding.callsignInput, 9, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
 		binding.callsignInput.setSelection(binding.callsignInput.getText().length());
@@ -2364,7 +1945,7 @@ public class MainActivity extends AppCompatActivity {
 
 	private void sendNetworkPong(String id, int attempt) {
 		if (attempt >= 12 || callSign == null || callSign.trim().isEmpty()) return;
-		boolean busy = pttActive || (audioTrack != null && audioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING);
+		boolean busy = audioTrack != null && audioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING;
 		if (busy) {
 			handler.postDelayed(() -> sendNetworkPong(id, attempt + 1), 1200L + pingRandom.nextInt(1800));
 			return;
@@ -2923,45 +2504,7 @@ public class MainActivity extends AppCompatActivity {
 			dialog.dismiss();
 		}));
 		dialog.show();
-	}
-
-	private void updatePttButtonVisibility() {
-		if (binding == null || binding.pttButton == null) return;
-		binding.pttButton.setVisibility(configuredPttKeyCode == KeyEvent.KEYCODE_UNKNOWN ? View.VISIBLE : View.GONE);
-	}
-
-	private void showPttKeySettings() {
-		String selected = configuredPttKeyCode == KeyEvent.KEYCODE_UNKNOWN ? getString(R.string.ptt_key_not_set) : KeyEvent.keyCodeToString(configuredPttKeyCode);
-		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
-				.setTitle(R.string.ptt_key_title)
-				.setMessage(getString(R.string.ptt_key_current, selected))
-				.setPositiveButton(R.string.ptt_key_capture, (dialog, which) -> {
-					capturingPttKey = true;
-					AlertDialog capture = new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
-							.setTitle(R.string.ptt_key_press_now).setMessage(R.string.ptt_key_prompt)
-							.setNegativeButton(R.string.cancel, (d, w) -> capturingPttKey = false).create();
-					capture.setOnKeyListener((d, keyCode, event) -> {
-						if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() != 0) return true;
-						if (keyCode == KeyEvent.KEYCODE_ENDCALL) {
-							android.widget.Toast.makeText(this, R.string.ptt_key_forbidden, android.widget.Toast.LENGTH_SHORT).show(); return true;
-						}
-					if (keyCode == KeyEvent.KEYCODE_UNKNOWN || keyCode == KeyEvent.KEYCODE_POWER || keyCode == KeyEvent.KEYCODE_HOME || keyCode == KeyEvent.KEYCODE_BACK) return true;
-					configuredPttKeyCode = keyCode;
-					updatePttButtonVisibility();
-					getPreferences(Context.MODE_PRIVATE).edit().putInt("or_physical_ptt_key", keyCode).apply();
-					capturingPttKey = false; d.dismiss();
-					android.widget.Toast.makeText(this, getString(R.string.ptt_key_saved, KeyEvent.keyCodeToString(keyCode)), android.widget.Toast.LENGTH_LONG).show();
-					return true;
-					});
-					capture.setOnCancelListener(d -> capturingPttKey = false); capture.show();
-				}).setNeutralButton(R.string.ptt_key_clear, (dialog, which) -> {
-					configuredPttKeyCode = KeyEvent.KEYCODE_UNKNOWN;
-					updatePttButtonVisibility();
-					getPreferences(Context.MODE_PRIVATE).edit().remove("or_physical_ptt_key").apply();
-				}).setNegativeButton(R.string.close, null).show();
-	}
-
-	private void showGpsSharingSetting() {
+	}	private void showGpsSharingSetting() {
 		boolean enabled = getPreferences(Context.MODE_PRIVATE).getBoolean("or_gps_sharing_enabled", true);
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
 				.setTitle(R.string.gps_sharing_title)
@@ -3007,47 +2550,14 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void showInputSettingsMenu() {
-		String[] rows = {getString(R.string.audio_source), getString(R.string.channel), getString(R.string.ptt_audio_settings)};
+		String[] rows = {getString(R.string.audio_source), getString(R.string.channel)};
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
 				.setTitle(R.string.input)
 				.setItems(rows, (dialog, which) -> {
 					if (which == 0) showAudioSourceSettings();
 					else if (which == 1) showInputChannelSettings();
-					else showPttAudioSettings();
 				}).setNegativeButton(R.string.back, (dialog, which) -> showAudioSettingsMenu()).show();
-	}
-
-	private void showPttAudioSettings() {
-		LinearLayout panel = new LinearLayout(this);
-		panel.setOrientation(LinearLayout.VERTICAL);
-		panel.setPadding(24, 8, 24, 8);
-		TextView gainLabel = new TextView(this);
-		gainLabel.setTextColor(getColor(R.color.white));
-		gainLabel.setText(getString(R.string.ptt_mic_gain_value, pttMicGain));
-		panel.addView(gainLabel);
-		SeekBar gain = new SeekBar(this);
-		gain.setMax(40);
-		gain.setProgress(Math.round((pttMicGain - 1.0f) * 10.0f));
-		panel.addView(gain);
-		gain.setOnSeekBarChangeListener(simpleSeekBar(value ->
-				gainLabel.setText(getString(R.string.ptt_mic_gain_value, 1.0f + value / 10.0f))));
-		CheckBox wakeTone = new CheckBox(this);
-		wakeTone.setText(R.string.ptt_vox_wake_tone);
-		wakeTone.setTextColor(getColor(R.color.white));
-		wakeTone.setChecked(true);
-		wakeTone.setEnabled(false);
-		panel.addView(wakeTone);
-		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
-				.setTitle(R.string.ptt_audio_settings)
-				.setView(panel)
-				.setPositiveButton(R.string.okay, (dialog, which) -> {
-					pttMicGain = 1.0f + gain.getProgress() / 10.0f;
-					pttWakeToneEnabled = true;
-					storeSettings();
-				}).setNegativeButton(R.string.cancel, null).show();
-	}
-
-	private void showOutputSettingsMenu() {
+	}	private void showOutputSettingsMenu() {
 		String[] rows = {getString(R.string.channel), getString(R.string.carrier_frequency),
 				getString(R.string.vox_opening_time)};
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
@@ -3170,10 +2680,6 @@ public class MainActivity extends AppCompatActivity {
 		}
 		if (id == R.id.action_vibration_settings) {
 			showVibrationSettings();
-			return true;
-		}
-		if (id == R.id.action_physical_ptt) {
-			showPttKeySettings();
 			return true;
 		}
 		if (id == R.id.action_gps_sharing) {
@@ -3623,7 +3129,6 @@ public class MainActivity extends AppCompatActivity {
 
 	@Override
 	protected void onPause() {
-		stopPttTransmission();
 		// The foreground microphone service keeps reception active while the UI is hidden.
 		storeSettings();
 		super.onPause();
@@ -3631,7 +3136,6 @@ public class MainActivity extends AppCompatActivity {
 
 	@Override
 	protected void onDestroy() {
-		stopPttTransmission();
 		resendHintHandler.removeCallbacks(resendHintRunnable);
 		receivedSpeechVolumeHandler.removeCallbacksAndMessages(null);
 		restoreMediaVolumeAfterReceivedSpeech();
