@@ -77,6 +77,7 @@ import android.view.inputmethod.EditorInfo;
 import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.ImageDecoder;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.graphics.drawable.GradientDrawable;
@@ -95,6 +96,7 @@ import android.widget.SeekBar;
 import com.aicodix.rattlegram.databinding.ActivityMainBinding;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.ArrayDeque;
@@ -1822,6 +1824,7 @@ public class MainActivity extends AppCompatActivity {
 				// Use Android's system Photo Picker instead of MIUI Gallery's provider URI.
 				intent = new Intent(MediaStore.ACTION_PICK_IMAGES);
 				intent.setType("image/*");
+				intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 			} else {
 				// SAF returns a document URI with an explicit read grant.
 				intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -1851,13 +1854,26 @@ public class MainActivity extends AppCompatActivity {
 				original = copy.toByteArray();
 			}
 			if (original.length == 0) throw new IllegalArgumentException("Empty image");
-			BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true;
-			BitmapFactory.decodeByteArray(original, 0, original.length, bounds);
-			if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IllegalArgumentException("Unsupported image");
-			int sample = 1;
-			while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 960) sample *= 2;
-			BitmapFactory.Options options = new BitmapFactory.Options(); options.inSampleSize = sample;
-			Bitmap source = BitmapFactory.decodeByteArray(original, 0, original.length, options);
+			Bitmap source;
+			if (Build.VERSION.SDK_INT >= 28) {
+				// ImageDecoder supports modern Xiaomi camera formats (including HEIF/HEIC)
+				// that may not be decoded reliably by BitmapFactory on all vendor builds.
+				ImageDecoder.Source imageSource = ImageDecoder.createSource(ByteBuffer.wrap(original));
+				source = ImageDecoder.decodeBitmap(imageSource, (decoder, info, src) -> {
+					int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+					int sample = 1;
+					while (w / sample > 1280 || h / sample > 960) sample *= 2;
+					decoder.setTargetSampleSize(sample);
+				});
+			} else {
+				BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true;
+				BitmapFactory.decodeByteArray(original, 0, original.length, bounds);
+				if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IllegalArgumentException("Unsupported image");
+				int sample = 1;
+				while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 960) sample *= 2;
+				BitmapFactory.Options options = new BitmapFactory.Options(); options.inSampleSize = sample;
+				source = BitmapFactory.decodeByteArray(original, 0, original.length, options);
+			}
 			if (source == null) throw new IllegalArgumentException("Invalid image");
 			byte[] jpeg;
 			try { jpeg = compressRadioImage(source); } finally { source.recycle(); }
