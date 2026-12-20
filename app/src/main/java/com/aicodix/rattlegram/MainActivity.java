@@ -625,7 +625,7 @@ public class MainActivity extends AppCompatActivity {
 			} else {
 				audioTrack.stop();
 				if (imageSending) handler.post(() -> continueImageTransmission());
-				else handler.postDelayed(() -> startListening(), 1000);
+				else handler.post(() -> sendNextDeferredPayloadOrListen());
 			}
 		}
 	};
@@ -2206,8 +2206,7 @@ public class MainActivity extends AppCompatActivity {
 			imageTransmitId = null;
 			imageTransmitPartner = null;
 			imageTransmitEncoded = null;
-			if (!deferredTransmitQueue.isEmpty()) transmitRawPayload(deferredTransmitQueue.removeFirst());
-			else handler.postDelayed(this::startListening, 500L);
+			handler.post(this::sendNextDeferredPayloadOrListen);
 			return;
 		}
 		String wire = imageTransmitQueue.removeFirst();
@@ -2216,6 +2215,17 @@ public class MainActivity extends AppCompatActivity {
 		configureEncoder(data, callTerm(), carrierFrequency, noiseSymbols, false);
 		for (int i = 0; i < 5; i++) { produceEncoder(outputBuffer, outputChannel); audioTrack.write(outputBuffer, 0, outputBuffer.length); }
 		audioTrack.play(); setStatus(getString(R.string.transmitting));
+	}
+
+	private void sendNextDeferredPayloadOrListen() {
+		if (imageSending) return;
+		if (!deferredTransmitQueue.isEmpty()) {
+			String next = deferredTransmitQueue.removeFirst();
+			if (next != null && !next.isEmpty()) transmitRawPayload(next);
+			else handler.post(this::sendNextDeferredPayloadOrListen);
+			return;
+		}
+		handler.postDelayed(this::startListening, 500L);
 	}
 
 	private void updateOutgoingImageProgress(boolean completed) {
