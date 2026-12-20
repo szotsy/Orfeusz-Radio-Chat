@@ -63,8 +63,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p app/src/main/assets
-          curl --fail --location --retry 3 \\
-            "https://huggingface.co/litert-community/real-esrgan-x4v3-litert/resolve/0a6fc35ba3e34e80b53f43089c1d2b612d33bea9/realesr_general_x4v3.tflite" \\
+          curl --fail --location --retry 3 \
+            "https://huggingface.co/litert-community/real-esrgan-x4v3-litert/resolve/0a6fc35ba3e34e80b53f43089c1d2b612d33bea9/realesr_general_x4v3.tflite" \
             --output app/src/main/assets/realesr_general_x4v3.tflite
           test "$(stat -c%s app/src/main/assets/realesr_general_x4v3.tflite)" -gt 1000000
 
