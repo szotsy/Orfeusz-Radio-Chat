@@ -185,4 +185,5 @@ A készülék tartós tárhelyére kizárólag a dekódolt szöveges üzenetek k
     <string name="ai_enhance_saved">A javított kép mentve: Képek/Orfeusz</string>
     <string name="ai_enhance_save_failed">A javított kép mentése nem sikerült.</string>
     <string name="ai_enhance_failed">A képjavítás nem sikerült: %1$s</string>
+    <string name="image_raster_partial">Részleges kép: 4 képrészből %1$d érkezett meg. A szürke területek hiányoznak.</string>
 </resources>
