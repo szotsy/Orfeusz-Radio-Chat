@@ -3103,6 +3103,10 @@ public class MainActivity extends AppCompatActivity {
 			showAudioSettingsMenu();
 			return true;
 		}
+		if (id == R.id.action_conversation_backup) {
+			showArchiveSettings();
+			return true;
+		}
 		if (id == R.id.action_vibration_settings) {
 			showVibrationSettings();
 			return true;
