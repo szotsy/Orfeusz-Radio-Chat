@@ -471,6 +471,12 @@ public class MainActivity extends AppCompatActivity {
 	private AudioTrack notificationTrack;
 	private AudioTrack receivedSpeechTrack;
 	private short[] receivedSpeechMonoBuffer;
+	private final Handler receivedSpeechVolumeHandler = new Handler(Looper.getMainLooper());
+	private int previousMediaVolume = -1;
+	private boolean mediaVolumeBoostActive;
+	private long lastPttWakeDetectedMs;
+	private int speechPlaybackConsecutiveFrames;
+	private long lastSpeechPlaybackFrameMs;
 	private volatile boolean pttActive;
 	private int configuredPttKeyCode;
 	private boolean capturingPttKey;
@@ -602,16 +608,31 @@ public class MainActivity extends AppCompatActivity {
 				}
 				samplesRead += count;
 			}
-			if (hasOrVoicePilot(recordBuffer)) {
+			long receiveNow = android.os.SystemClock.elapsedRealtime();
+			boolean wakeDetected = hasOrVoicePilot(recordBuffer);
+			if (wakeDetected) {
+				lastPttWakeDetectedMs = receiveNow;
 				orVoicePilotConsecutiveFrames = Math.min(orVoicePilotConsecutiveFrames + 1, 4);
 			} else {
 				orVoicePilotConsecutiveFrames = 0;
 			}
-			// Require a sustained OR pilot across four consecutive 20 ms capture frames.
-			// A coincidental pair of modem/data tones in one frame must never open the speaker.
-			orVoicePilotDetected = orVoicePilotConsecutiveFrames >= 4;
+			// The short 2500 Hz wake burst identifies an OR PTT start. Once it has
+			// been heard, use speech characteristics (not an audible pilot tone)
+			// to distinguish analogue voice from the digital modem waveform.
+			boolean recentOrWake = receiveNow - lastPttWakeDetectedMs <= 2500L;
+			boolean speechFrame = recentOrWake && looksLikeSpeech(recordBuffer);
+			if (speechFrame) speechPlaybackConsecutiveFrames = Math.min(speechPlaybackConsecutiveFrames + 1, 3);
+			else speechPlaybackConsecutiveFrames = 0;
+			orVoicePilotDetected = recentOrWake && speechPlaybackConsecutiveFrames >= 2;
 			if (orVoicePilotDetected && !pttActive
 					&& (audioTrack == null || audioTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING)) {
+				playReceivedSpeech(recordBuffer);
+				lastSpeechPlaybackFrameMs = receiveNow;
+			} else if (orVoicePilotDetected && !pttActive) {
+				playReceivedSpeech(recordBuffer);
+				lastSpeechPlaybackFrameMs = receiveNow;
+			} else if (receivedSpeechTrack != null && receiveNow - lastSpeechPlaybackFrameMs < 450L && !pttActive) {
+				// Short hangover bridges natural gaps between syllables.
 				playReceivedSpeech(recordBuffer);
 			} else {
 				stopReceivedSpeechPlayback();
@@ -713,17 +734,10 @@ public class MainActivity extends AppCompatActivity {
 		}
 		double rms = Math.sqrt(rmsSum / count);
 		if (rms < 80.0) return false;
-		double low = goertzelAmplitude(mono, count, 1750.0, recordRate);
-		double high = goertzelAmplitude(mono, count, 2250.0, recordRate);
-		double threshold = Math.max(100.0, rms * 0.065);
-		// Also recognize the dedicated 2500 Hz PTT wake beep. This lets the
-		// receiving phone open its speaker before the dual-tone voice marker arrives.
+		// Only the brief PTT wake burst is tone-detected. Speech itself is
+		// classified separately, so no continuous audible pilot is needed.
 		double wake = goertzelAmplitude(mono, count, 2500.0, recordRate);
-		if (wake > Math.max(140.0, rms * 0.12)) return true;
-		if (low <= threshold || high <= threshold) return false;
-		// The transmitted voice pilot uses equal-level tones; reject isolated peaks.
-		double toneBalance = low / high;
-		return toneBalance >= 0.5 && toneBalance <= 2.0;
+		return wake > Math.max(140.0, rms * 0.12);
 	}
 
 	private double goertzelAmplitude(double[] samples, int count, double frequency, int sampleRate) {
@@ -740,13 +754,13 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private boolean looksLikeSpeech(short[] samples) {
-		if (samples == null || samples.length < 256 || recordRate <= 0) return false;
+		if (samples == null || samples.length < 128 || recordRate <= 0) return false;
 
 		// AudioRecord may deliver interleaved stereo. Analyze a mono signal so
 		// alternating left/right samples do not corrupt the zero-crossing rate.
 		int channels = recordChannel == 0 ? 1 : 2;
 		int monoCount = samples.length / channels;
-		if (monoCount < 256) return false;
+		if (monoCount < 128) return false;
 		int analyzedSamples = Math.min(monoCount, 2048);
 		int n = 1;
 		while (n < analyzedSamples) n <<= 1;
@@ -830,6 +844,7 @@ public class MainActivity extends AppCompatActivity {
 
 	private void playReceivedSpeech(short[] samples) {
 		if (samples == null || samples.length == 0 || recordRate <= 0) return;
+		boostMediaVolumeForReceivedSpeech();
 		try {
 			if (receivedSpeechTrack == null || receivedSpeechTrack.getState() != AudioTrack.STATE_INITIALIZED
 					|| receivedSpeechTrack.getSampleRate() != recordRate) {
@@ -870,6 +885,44 @@ public class MainActivity extends AppCompatActivity {
 		if (receivedSpeechTrack != null && receivedSpeechTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
 			try { receivedSpeechTrack.pause(); receivedSpeechTrack.flush(); }
 			catch (IllegalStateException ignored) { }
+		}
+		scheduleMediaVolumeRestore();
+	}
+
+	private void boostMediaVolumeForReceivedSpeech() {
+		receivedSpeechVolumeHandler.removeCallbacksAndMessages(null);
+		try {
+			AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+			if (manager == null) return;
+			if (!mediaVolumeBoostActive) {
+				previousMediaVolume = manager.getStreamVolume(AudioManager.STREAM_MUSIC);
+				mediaVolumeBoostActive = true;
+			}
+			int maximum = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+			if (manager.getStreamVolume(AudioManager.STREAM_MUSIC) < maximum)
+				manager.setStreamVolume(AudioManager.STREAM_MUSIC, maximum, 0);
+		} catch (Exception e) {
+			android.util.Log.w("OrfeuszVoiceRx", "Could not boost media volume", e);
+		}
+	}
+
+	private void scheduleMediaVolumeRestore() {
+		if (!mediaVolumeBoostActive) return;
+		receivedSpeechVolumeHandler.removeCallbacksAndMessages(null);
+		receivedSpeechVolumeHandler.postDelayed(this::restoreMediaVolumeAfterReceivedSpeech, 700L);
+	}
+
+	private void restoreMediaVolumeAfterReceivedSpeech() {
+		if (!mediaVolumeBoostActive) return;
+		try {
+			AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+			if (manager != null && previousMediaVolume >= 0)
+				manager.setStreamVolume(AudioManager.STREAM_MUSIC, previousMediaVolume, 0);
+		} catch (Exception e) {
+			android.util.Log.w("OrfeuszVoiceRx", "Could not restore media volume", e);
+		} finally {
+			previousMediaVolume = -1;
+			mediaVolumeBoostActive = false;
 		}
 	}
 
@@ -1295,12 +1348,13 @@ public class MainActivity extends AppCompatActivity {
 				long pilotSampleIndex = 0L;
 				try {
 					if (pttWakeToneEnabled && pttActive) {
-						int toneLength = Math.max(1, rate / 4);
+						// Longer, stronger VOX wake burst for radios with slower/noisier VOX.
+						int toneLength = Math.max(1, rate * 3 / 5);
 						short[] wakeTone = new short[toneLength];
 						for (int i = 0; i < toneLength; i++) {
-							double fade = Math.min(1.0, Math.min(i / Math.max(1.0, rate * 0.01),
-								(toneLength - i) / Math.max(1.0, rate * 0.01)));
-							wakeTone[i] = (short)(5000.0 * fade * Math.sin(2.0 * Math.PI * 2500.0 * i / rate));
+							double fade = Math.min(1.0, Math.min(i / Math.max(1.0, rate * 0.015),
+								(toneLength - i) / Math.max(1.0, rate * 0.015)));
+							wakeTone[i] = (short)(10500.0 * fade * Math.sin(2.0 * Math.PI * 2500.0 * i / rate));
 						}
 						int sent = 0;
 						while (pttActive && sent < wakeTone.length) {
@@ -1309,7 +1363,7 @@ public class MainActivity extends AppCompatActivity {
 							sent += n;
 						}
 						if (pttActive) {
-							short[] voxSettle = new short[Math.max(1, rate / 10)];
+							short[] voxSettle = new short[Math.max(1, rate * 15 / 100)];
 						output.write(voxSettle, 0, voxSettle.length, AudioTrack.WRITE_BLOCKING);
 						}
 					}
@@ -1325,14 +1379,7 @@ public class MainActivity extends AppCompatActivity {
 								int limited = (int)Math.min(32767.0, magnitude);
 								frame[i] = (short)(amplified < 0 ? -limited : limited);
 							}
-							// Quiet dual-tone marker identifies OR-originated analogue speech.
-							// It is mixed below the voice level and never enters modem data TX.
-							for (int i = 0; i < count; i++, pilotSampleIndex++) {
-								double phase1 = 2.0 * Math.PI * 1750.0 * pilotSampleIndex / rate;
-								double phase2 = 2.0 * Math.PI * 2250.0 * pilotSampleIndex / rate;
-								int mixed = frame[i] + (int)(360.0 * Math.sin(phase1) + 360.0 * Math.sin(phase2));
-								frame[i] = (short)Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, mixed));
-							}
+
 							int written = 0;
 							while (pttActive && written < count) {
 								int n = output.write(frame, written, count - written, AudioTrack.WRITE_BLOCKING);
@@ -3451,6 +3498,8 @@ public class MainActivity extends AppCompatActivity {
 	protected void onDestroy() {
 		stopPttTransmission();
 		resendHintHandler.removeCallbacks(resendHintRunnable);
+		receivedSpeechVolumeHandler.removeCallbacksAndMessages(null);
+		restoreMediaVolumeAfterReceivedSpeech();
 		if (notificationTrack != null) {
 			try { notificationTrack.stop(); } catch (IllegalStateException ignored) { }
 			notificationTrack.release();
