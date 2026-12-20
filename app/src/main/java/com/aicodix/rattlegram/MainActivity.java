@@ -2662,13 +2662,12 @@ public class MainActivity extends AppCompatActivity {
 		int chosen;
 		if (!available.isEmpty()) chosen = available.get(colorRandom.nextInt(available.size()));
 		else {
-			boolean unique;
-			do {
+			while (true) {
 				float hue = colorRandom.nextFloat() * 360f;
 				if (hue >= 75f && hue <= 165f) continue;
 				chosen = Color.HSVToColor(new float[]{hue, 0.48f + colorRandom.nextFloat() * 0.35f, 0.88f + colorRandom.nextFloat() * 0.12f});
-				unique = !usedColors.contains(chosen);
-			} while (!unique);
+				if (!usedColors.contains(chosen)) break;
+			}
 		}
 		preferences.edit().putInt(preferenceKey, chosen).apply();
 		return chosen;
