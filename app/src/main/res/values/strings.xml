@@ -187,12 +187,7 @@ The resulting text message from the COFDMTV decoder is the only data that gets s
     <string name="decode_retry_request">Please resend your last message; decoding failed.</string>
     <string name="decode_retry_completed">%1$s requested a resend · message resent</string>
     <string name="resend_request_sent">Resend request sent</string>
-    <string name="voice_detected_warning">SPEECH DETECTED ON THIS FREQUENCY!</string>
     <string name="ping_response">Ping response received</string>
     <string name="audio_level_meter">AUDIO LEVEL</string>
     <string name="receive_signal_meter">RECEIVE LEVEL</string>
-    <string name="voice_record_button">Hold to record voice (max 60 sec)</string>
-    <string name="voice_recording">RECORDING… release to send</string>
-    <string name="microphone_gain">Microphone gain</string>
-    <string name="microphone_gain_value">Gain: %1$d (4 = 0 dB)</string>
 </resources>
