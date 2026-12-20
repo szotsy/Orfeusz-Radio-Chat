@@ -366,10 +366,10 @@ public class MainActivity extends AppCompatActivity {
 					try {
 						int received = Integer.parseInt(transfer[2]), total = Math.max(1, Integer.parseInt(transfer[3]));
 						imageProgressValue = Math.max(0, Math.min(100, received * 100 / total));
-						imageStatusText = imageFailed ? "Képátvitel sikertelen · " + received + "/" + total + " csomag"
+						imageStatusText = imageFailed ? "Kép fogadása sikertelen · " + received + "/" + total + " csomag"
 								: "Kép érkezik · " + received + "/" + total + " csomag";
 					} catch (NumberFormatException ignored) { }
-				} else imageStatusText = imageFailed ? "Képátvitel sikertelen" : "Kép érkezik…";
+				} else imageStatusText = imageFailed ? "Kép fogadása sikertelen" : "Kép érkezik…";
 			}
 			TextView imageStatus = row.findViewById(R.id.message_image_status);
 			ProgressBar imageProgress = row.findViewById(R.id.message_image_progress);
@@ -378,7 +378,7 @@ public class MainActivity extends AppCompatActivity {
 				imageStatus.setVisibility(imageStatusText == null ? View.GONE : View.VISIBLE);
 			}
 			if (imageProgress != null) {
-				if (imageProgressValue >= 0 && imageProgressValue < 100) {
+				if (!imageFailed && imageProgressValue >= 0 && imageProgressValue < 100) {
 					imageProgress.setMax(100);
 					imageProgress.setProgress(imageProgressValue);
 					imageProgress.setVisibility(View.VISIBLE);
@@ -2248,7 +2248,7 @@ public class MainActivity extends AppCompatActivity {
 
 	private void scheduleIncomingImageRetry(String key, String sender, String imageId, ImageTransfer transfer) {
 		if (incomingImages.get(key) != transfer) return;
-		if (transfer.retryCount >= 3) {
+		if (transfer.retryCount >= 5) {
 			incomingImages.remove(key);
 			markIncomingImageFailed(sender, imageId, transfer.receivedCount(), transfer.chunks.length);
 			return;
@@ -2950,7 +2950,7 @@ public class MainActivity extends AppCompatActivity {
 					int received = Integer.parseInt(fields[2]), total = Math.max(1, Integer.parseInt(fields[3]));
 					progressValue = Math.max(0, Math.min(100, received * 100 / total));
 					status = body.startsWith(PRIVATE_IMAGE_FAILED_PREFIX)
-							? "Képátvitel sikertelen · " + received + "/" + total + " csomag"
+							? "Kép fogadása sikertelen · " + received + "/" + total + " csomag"
 							: "Kép érkezik · " + received + "/" + total + " csomag";
 				} catch (NumberFormatException ignored) { }
 			}
@@ -2967,7 +2967,7 @@ public class MainActivity extends AppCompatActivity {
 			label.setVisibility(status == null ? View.GONE : View.VISIBLE);
 		}
 		if (bar != null) {
-			if (progressValue >= 0 && progressValue < 100) {
+			if (!body.startsWith(PRIVATE_IMAGE_FAILED_PREFIX) && progressValue >= 0 && progressValue < 100) {
 				bar.setMax(100);
 				bar.setProgress(progressValue);
 				bar.setVisibility(View.VISIBLE);
