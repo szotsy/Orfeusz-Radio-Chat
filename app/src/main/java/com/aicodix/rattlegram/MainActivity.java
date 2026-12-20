@@ -680,6 +680,7 @@ public class MainActivity extends AppCompatActivity {
 							else if (receivedText.startsWith("ORCTRL1|RESEND|G|")) { String[] request = receivedText.split("\\|", 5); if (request.length == 5) resendLastGroupMessage(receivedSender, request[3], request[4]); }
 							else if (receivedText.equals("ORCTRL1|RESEND|G")) resendLastGroupMessage(receivedSender, callSign, "0");
 							else if (receivedText.startsWith("ORCTRL1|GPS|G|")) handleGroupGpsRequest(receivedSender, receivedText);
+							else if (receivedText.startsWith("ORI1|")) receiveCompactPrivateImageChunk(receivedSender, receivedText);
 							else if (receivedText.startsWith("ORMSG1|D|")) handlePrivateMessage(receivedSender, receivedText, receivedQuality);
 							else if (receivedText.startsWith("ORMSG1|A|")) handlePrivateAck(receivedSender, receivedText);
 							else if (receivedText.startsWith("ORIMGACK1|")) handlePrivateImageAck(receivedSender, receivedText);
@@ -2005,17 +2006,18 @@ public class MainActivity extends AppCompatActivity {
 			try { jpeg = compressRadioImage(src); } finally { src.recycle(); }
 			String id=UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase(Locale.ROOT);
 			String encoded=android.util.Base64.encodeToString(jpeg,android.util.Base64.NO_WRAP);
-			final int chunkSize=110;
-			int total=(encoded.length()+chunkSize-1)/chunkSize;
-			if(total<1||total>24)throw new IllegalStateException("A kép túl nagy a rádiós átvitelhez.");
 			CRC32 crc=new CRC32();crc.update(jpeg);
 			String crcText=String.format(Locale.US,"%08X",crc.getValue());
+			// Image fragments have their own transfer ID and sequence number, so the
+			// per-message ORMSG1 ID/ACK envelope is redundant. Keep only the recipient.
+			String imageHeader="ORI1|"+activePrivatePartner+"|"+id+"|00|00|"+crcText+"|";
+			int chunkSize=170-imageHeader.getBytes(StandardCharsets.US_ASCII).length;
+			int total=(encoded.length()+chunkSize-1)/chunkSize;
+			if(total<1||total>24)throw new IllegalStateException("A kép túl nagy a rádiós átvitelhez.");
 			List<String> packets=new ArrayList<>(total);
 			for(int i=0;i<total;i++) {
 				String part=encoded.substring(i*chunkSize,Math.min(encoded.length(),(i+1)*chunkSize));
-				String body="ORIMG1|"+id+"|"+String.format(Locale.US,"%02d",i)+"|"+String.format(Locale.US,"%02d",total)+"|"+crcText+"|"+part;
-				String mid=UUID.randomUUID().toString().replace("-","").substring(0,8);
-				String wire="ORMSG1|D|"+activePrivatePartner+"|"+mid+"|"+body;
+				String wire="ORI1|"+activePrivatePartner+"|"+id+"|"+String.format(Locale.US,"%02d",i)+"|"+String.format(Locale.US,"%02d",total)+"|"+crcText+"|"+part;
 				if(wire.getBytes(StandardCharsets.US_ASCII).length>170)throw new IllegalStateException("A képcsomag túllépi a modem keretméretét.");
 				packets.add(wire);
 			}
@@ -2089,7 +2091,7 @@ public class MainActivity extends AppCompatActivity {
 					if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, out))
 						throw new IllegalStateException("JPEG compression failed");
 					byte[] bytes = out.toByteArray();
-					if (bytes.length <= 1800) return bytes;
+					if (bytes.length <= 2200) return bytes;
 				}
 				if (width <= 24 || height <= 24) break;
 				int nextW = Math.max(24, Math.round(width * 0.78f));
@@ -2101,7 +2103,7 @@ public class MainActivity extends AppCompatActivity {
 			ByteArrayOutputStream out = new ByteArrayOutputStream();
 			scaled.compress(Bitmap.CompressFormat.JPEG, 8, out);
 			byte[] result = out.toByteArray();
-			if (result.length > 1800) throw new IllegalStateException("Image exceeds radio transfer limit even at minimum size");
+			if (result.length > 2200) throw new IllegalStateException("Image exceeds radio transfer limit even at minimum size");
 			return result;
 		} finally { if (!scaled.isRecycled()) scaled.recycle(); }
 	}
@@ -2120,6 +2122,13 @@ public class MainActivity extends AppCompatActivity {
 		audioTrack.play(); setStatus(getString(R.string.transmitting));
 	}
 
+	private void receiveCompactPrivateImageChunk(String sender, String wire) {
+		String[] fields=wire.split("\\\\|",7);
+		if(fields.length!=7||!fields[1].equalsIgnoreCase(callSign))return;
+		String legacy="ORIMG1|"+fields[2]+"|"+fields[3]+"|"+fields[4]+"|"+fields[5]+"|"+fields[6];
+		receivePrivateImageChunk(sender,legacy);
+	}
+
 	private void receivePrivateImageChunk(String sender, String wire) {
 		String[] fields = wire.split("\\|", 6);
 		if (fields.length != 6 || !fields[1].matches("[A-Fa-f0-9]{8}") || !fields[2].matches("\\d{2}")
@@ -2127,7 +2136,7 @@ public class MainActivity extends AppCompatActivity {
 		String key = sender.toUpperCase(Locale.ROOT) + ":" + fields[1];
 		try {
 			int sequence = Integer.parseInt(fields[2]), total = Integer.parseInt(fields[3]);
-			if (total < 1 || total > 24 || sequence < 0 || sequence >= total || fields[5].length() > 120) return;
+			if (total < 1 || total > 24 || sequence < 0 || sequence >= total || fields[5].length() > 140) return;
 			ImageTransfer transfer = incomingImages.get(key);
 			if (transfer == null) {
 				if (incomingImages.size() >= 3) return;
@@ -2159,7 +2168,7 @@ public class MainActivity extends AppCompatActivity {
 			byte[] jpeg = android.util.Base64.decode(joined.toString(), android.util.Base64.DEFAULT);
 			CRC32 crc = new CRC32(); crc.update(jpeg);
 			if (!String.format(Locale.US, "%08X", crc.getValue()).equalsIgnoreCase(transfer.crc)
-					|| jpeg.length < 100 || jpeg.length > 1600 || jpeg[0] != (byte)0xFF || jpeg[1] != (byte)0xD8) { incomingImages.remove(key); markIncomingImageFailed(sender, fields[1]); return; }
+					|| jpeg.length < 100 || jpeg.length > 2200 || jpeg[0] != (byte)0xFF || jpeg[1] != (byte)0xD8) { incomingImages.remove(key); markIncomingImageFailed(sender, fields[1]); return; }
 			String body = PRIVATE_IMAGE_PREFIX + android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
 			List<String> saved = loadPrivateMessages(sender);
 			boolean replaced = false;
