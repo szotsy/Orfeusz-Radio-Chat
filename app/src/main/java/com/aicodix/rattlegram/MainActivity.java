@@ -708,7 +708,6 @@ public class MainActivity extends AppCompatActivity {
 			// Message alerts are hard-routed to the built-in loudspeaker, regardless of
 			// the radio input/output route selected by the user. Never fall back to jack.
 			android.media.AudioDeviceInfo speaker = findAudioDevice(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, false);
-			releaseReceivedSpeechTrack();
 		if (notificationTrack != null) {
 				try { notificationTrack.stop(); } catch (IllegalStateException ignored) { }
 				notificationTrack.release();
