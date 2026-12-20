@@ -1940,17 +1940,21 @@ public class MainActivity extends AppCompatActivity {
 		float scale=Math.min(320f/source.getWidth(),320f/source.getHeight());int w=Math.max(1,Math.round(source.getWidth()*scale)),h=Math.max(1,Math.round(source.getHeight()*scale));
 		Bitmap fitted=Bitmap.createScaledBitmap(source,w,h,true);Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);c.drawBitmap(fitted,(320-w)/2f,(320-h)/2f,paint);fitted.recycle();
 		try{
-			for(int pass=0,inner=320;pass<12;pass++){
+			// Allow larger JPEG tiles so detailed photos remain recognizable.
+			// Each tile is still split into 64-character radio fragments, keeping
+			// every modem frame below the 170-byte payload limit.
+			final int maxTileBytes=900;
+			for(int pass=0,inner=320;pass<9;pass++){
 				List<byte[]> list=new ArrayList<>();boolean all=true;
 				for(int t=0;t<4;t++){
 					Bitmap part=Bitmap.createBitmap(canvas,(t%2)*160,(t/2)*160,160,160);ByteArrayOutputStream out=new ByteArrayOutputStream();boolean ok=false;
-					for(int q:new int[]{55,45,35,25,18,12}){out.reset();part.compress(Bitmap.CompressFormat.JPEG,q,out);if(out.size()<=400){ok=true;break;}}
+					for(int q:new int[]{65,55,45,35,28,22,16,12,8}){out.reset();part.compress(Bitmap.CompressFormat.JPEG,q,out);if(out.size()<=maxTileBytes){ok=true;break;}}
 					part.recycle();list.add(out.toByteArray());if(!ok)all=false;
 				}
 				if(all)return list;
-				inner=Math.max(96,Math.round(inner*0.82f)); Bitmap smaller=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565); Canvas nc=new Canvas(smaller); nc.drawColor(Color.rgb(105,105,105)); nc.drawBitmap(canvas,null,new android.graphics.Rect((320-inner)/2,(320-inner)/2,(320+inner)/2,(320+inner)/2),paint); canvas.recycle(); canvas=smaller; c=nc;
+				inner=Math.max(160,Math.round(inner*0.92f)); Bitmap smaller=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565); Canvas nc=new Canvas(smaller); nc.drawColor(Color.rgb(105,105,105)); nc.drawBitmap(canvas,null,new android.graphics.Rect((320-inner)/2,(320-inner)/2,(320+inner)/2,(320+inner)/2),paint); canvas.recycle(); canvas=smaller; c=nc;
 			}
-			throw new IllegalStateException("Could not compress raster tiles for radio");
+			throw new IllegalStateException("A kép túl összetett a rádiós tömörítéshez. Próbálj kisebb képet.");
 		}finally{if(!canvas.isRecycled())canvas.recycle();}
 	}
 
