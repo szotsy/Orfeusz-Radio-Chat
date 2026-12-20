@@ -1405,6 +1405,7 @@ public class MainActivity extends AppCompatActivity {
 			noiseSymbols = pref.getInt("noiseSymbols", defaultNoiseSymbols);
 			callSign = pref.getString("callSign", defaultCallSign);
 			if ("ANONYMOUS".equalsIgnoreCase(callSign)) callSign = "";
+			SharedPreferences conversation = conversationPrefs();
 			vibrationEnabled = pref.getBoolean("vibrationEnabled", true);
 			messageSoundEnabled = pref.getBoolean("messageSoundEnabled", true);
 			audioRouteMode = pref.getInt("audioRouteMode", ROUTE_AUTO);
