@@ -55,9 +55,6 @@
 	<string name="source_camcorder">Camcorder</string>
 	<string name="source_voice_recognition">Voice Recognition</string>
 	<string name="source_unprocessed">Unprocessed</string>
-    <string name="ptt_audio_settings">PTT microphone and VOX tone</string>
-    <string name="ptt_mic_gain_value">Microphone gain: %1$.1fx</string>
-    <string name="ptt_vox_wake_tone">Send VOX wake-up tone when PTT is pressed</string>
 	<string name="leading_noise">VOX opening</string>
 	<string name="vox_settings">VOX settings</string>
 	<string name="vox_opening_time">VOX opening time</string>
@@ -191,20 +188,7 @@ The resulting text message from the COFDMTV decoder is the only data that gets s
     <string name="decode_retry_completed">%1$s requested a resend · message resent</string>
     <string name="resend_request_sent">Resend request sent</string>
     <string name="voice_detected_warning">SPEECH DETECTED ON THIS FREQUENCY!</string>
-    <string name="ptt_hold_to_talk">Hold to talk over radio</string>
-    <string name="ptt_transmitting">TRANSMITTING VOICE</string>
-    <string name="ptt_wait_digital">Wait until digital transmission finishes.</string>
-    <string name="ptt_start_failed">Could not start microphone transmission. Check the audio connection.</string>
     <string name="ping_response">Ping response received</string>
     <string name="audio_level_meter">AUDIO LEVEL</string>
     <string name="receive_signal_meter">RECEIVE LEVEL</string>
-    <string name="ptt_key_title">Physical PTT button</string>
-    <string name="ptt_key_prompt">Press the hardware button you want to use as push-to-talk. Hold it to transmit and release it to stop.</string>
-    <string name="ptt_key_press_now">Press the desired hardware button now.</string>
-    <string name="ptt_key_capture">Choose button</string>
-    <string name="ptt_key_clear">Clear button</string>
-    <string name="ptt_key_not_set">Not configured</string>
-    <string name="ptt_key_current">Selected button: %1$s</string>
-    <string name="ptt_key_saved">PTT button saved: %1$s</string>
-    <string name="ptt_key_forbidden">The end-call button cannot be used for PTT.</string>
 </resources>
