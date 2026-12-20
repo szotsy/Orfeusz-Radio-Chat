@@ -2133,6 +2133,19 @@ public class MainActivity extends AppCompatActivity {
 		receivePrivateImageChunk(sender,legacy);
 	}
 
+	private void scheduleIncomingImageRetry(String key, String sender, String imageId, ImageTransfer transfer) {
+		if (incomingImages.get(key) != transfer) return;
+		if (transfer.retryCount >= 3) {
+			incomingImages.remove(key);
+			markIncomingImageFailed(sender, imageId, transfer.receivedCount(), transfer.chunks.length);
+			return;
+		}
+		transfer.retryCount++;
+		transmitRawPayload("ORIMGNACK1|" + imageId);
+		transfer.timeout = () -> scheduleIncomingImageRetry(key, sender, imageId, transfer);
+		handler.postDelayed(transfer.timeout, 20000L);
+	}
+
 	private void receivePrivateImageChunk(String sender, String wire) {
 		String[] fields = wire.split("\\|", 6);
 		if (fields.length != 6 || !fields[1].matches("[A-Fa-f0-9]{8}") || !fields[2].matches("\\d{2}")
@@ -2160,25 +2173,7 @@ public class MainActivity extends AppCompatActivity {
 			updateIncomingImageProgress(sender, fields[1], transfer);
 			if (transfer.timeout != null) handler.removeCallbacks(transfer.timeout);
 			final ImageTransfer timedTransfer = transfer;
-			transfer.timeout = () -> {
-				if (incomingImages.get(key) != timedTransfer) return;
-				if (timedTransfer.retryCount < 3) {
-					timedTransfer.retryCount++;
-					// Ask the sender to replay this image. Duplicate fragments are safe:
-					// the receiver stores each fragment by sequence number.
-					transmitRawPayload("ORIMGNACK1|" + fields[1]);
-					timedTransfer.timeout = () -> {
-						if (incomingImages.get(key) == timedTransfer) {
-							incomingImages.remove(key);
-							markIncomingImageFailed(sender, fields[1], timedTransfer.receivedCount(), timedTransfer.chunks.length);
-						}
-					};
-					handler.postDelayed(timedTransfer.timeout, 20000L);
-				} else {
-					incomingImages.remove(key);
-					markIncomingImageFailed(sender, fields[1], timedTransfer.receivedCount(), timedTransfer.chunks.length);
-				}
-			};
+			transfer.timeout = () -> scheduleIncomingImageRetry(key, sender, fields[1], timedTransfer);
 			handler.postDelayed(transfer.timeout, 20000L);
 			for (String chunk : transfer.chunks) if (chunk == null) return;
 			StringBuilder joined = new StringBuilder(); for (String chunk : transfer.chunks) joined.append(chunk);
