@@ -1871,7 +1871,7 @@ public class MainActivity extends AppCompatActivity {
 			byte[] jpeg = android.util.Base64.decode(joined.toString(), android.util.Base64.DEFAULT);
 			CRC32 crc = new CRC32(); crc.update(jpeg);
 			if (!String.format(Locale.US, "%08X", crc.getValue()).equalsIgnoreCase(transfer.crc)
-					|| jpeg.length < 100 || jpeg.length > 1400 || jpeg[0] != (byte)0xFF || jpeg[1] != (byte)0xD8) { incomingImages.remove(key); return; }
+					|| jpeg.length < 100 || jpeg.length > 1600 || jpeg[0] != (byte)0xFF || jpeg[1] != (byte)0xD8) { incomingImages.remove(key); return; }
 			String body = PRIVATE_IMAGE_PREFIX + android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
 			List<String> saved = loadPrivateMessages(sender);
 			boolean replaced = false;
