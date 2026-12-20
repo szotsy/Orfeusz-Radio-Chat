@@ -1,5 +1,5 @@
 name: Build Orfeusz debug APK
-# Rebuild after private image viewport anchoring fixes.
+# Rebuild after latest-message and delivered-status fixes.
 
 on:
   push:
