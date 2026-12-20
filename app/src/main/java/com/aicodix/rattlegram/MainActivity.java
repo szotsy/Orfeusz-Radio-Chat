@@ -2234,7 +2234,7 @@ public class MainActivity extends AppCompatActivity {
 			saved.set(i, updated);
 			savePrivateMessages(imageTransmitPartner, saved);
 			if (activePrivatePartner != null && activePrivatePartner.equalsIgnoreCase(imageTransmitPartner))
-				handler.post(() -> refreshPrivateChat());
+				updatePrivateImageRow(imageTransmitPartner, imageTransmitId, updated);
 			return;
 		}
 	}
@@ -2338,7 +2338,7 @@ public class MainActivity extends AppCompatActivity {
 						PRIVATE_IMAGE_PENDING_PREFIX + imageId + "|" + transfer.receivedCount() + "|" + transfer.chunks.length, "receiving"));
 				savePrivateMessages(sender, saved);
 				if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner))
-					handler.post(() -> refreshPrivateChat());
+					updatePrivateImageRow(sender, imageId, saved.get(i));
 				return;
 			}
 		}
@@ -2884,6 +2884,97 @@ public class MainActivity extends AppCompatActivity {
 			.setPositiveButton("Rendben", null)
 			.show();
 	}
+	// Update only the image row in place. Rebuilding the whole ListView for every
+	// radio fragment decodes every visible bitmap again and makes the chat jump.
+	private void updatePrivateImageRow(String partner, String imageId, String storedItem) {
+		if (activePrivatePartner == null || !activePrivatePartner.equalsIgnoreCase(partner)) return;
+		String[] parts = storedItem.split("\\|", 7);
+		if (parts.length < 3 || !parts[1].equalsIgnoreCase(imageId)) return;
+		String date = parts.length >= 5 ? parts[4] : todayDatePrefix();
+		String sender = parts[0].equals("O") ? (callSign == null ? "" : callSign.trim())
+				: (parts[0].equals("S") ? "ORFEUSZ" : activePrivatePartner);
+		String sentTime = "";
+		String quality = null;
+		if (parts.length >= 6) {
+			try { sentTime = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(Long.parseLong(parts[5]))); }
+			catch (NumberFormatException legacyQuality) { quality = parts[5]; }
+		}
+		if (parts.length >= 7) quality = parts[6];
+		String messageInfo = parts[0].equals("S") ? "Figyelmeztetés"
+				: (parts[0].equals("O") ? getString(R.string.transmitted) : getString(R.string.received));
+		String entry = getString(R.string.title_message, sentTime, sender, messageInfo, decodePrivateBody(storedItem));
+		entry = (parts[0].equals("O") ? OUTGOING_MARKER + (parts.length >= 4 && parts[3].equals("delivered") ? DELIVERED_MARKER : "") : "")
+				+ qualityPrefix(quality) + entry;
+
+		int displayPosition = 0;
+		String previousDate = "";
+		for (String saved : privateChatMessages) {
+			String[] current = saved.split("\\|", 7);
+			if (current.length < 3) continue;
+			String itemDate = current.length >= 5 ? current[4] : todayDatePrefix();
+			if (!itemDate.equals(previousDate)) {
+				if (itemDate.equals(date) && current[1].equalsIgnoreCase(imageId)) {
+					// The date divider is immediately before this image.
+					displayPosition++;
+				} else displayPosition++;
+				previousDate = itemDate;
+			}
+			if (current[1].equalsIgnoreCase(imageId)) {
+				if (displayPosition >= 0 && displayPosition < privateDisplayMessages.size())
+					privateDisplayMessages.set(displayPosition, entry);
+				updateVisibleImageStatus(displayPosition, decodePrivateBody(storedItem));
+				return;
+			}
+			displayPosition++;
+		}
+	}
+
+	private void updateVisibleImageStatus(int displayPosition, String body) {
+		if (binding == null || binding.messages == null) return;
+		String status = null;
+		int progressValue = -1;
+		if (body.startsWith(PRIVATE_IMAGE_PREFIX)) {
+			String encoded = body.substring(PRIVATE_IMAGE_PREFIX.length());
+			String[] fields = encoded.split("\\|", 4);
+			if (fields.length == 4 && (fields[0].equals("TX") || fields[0].equals("DONE"))) {
+				try {
+					int sent = Integer.parseInt(fields[1]), total = Math.max(1, Integer.parseInt(fields[2]));
+					progressValue = Math.max(0, Math.min(100, sent * 100 / total));
+					status = fields[0].equals("DONE") ? "✓ Elküldve" : "Küldés folyamatban · " + sent + "/" + total + " csomag";
+				} catch (NumberFormatException ignored) { }
+			}
+		} else if (body.startsWith(PRIVATE_IMAGE_PENDING_PREFIX) || body.startsWith(PRIVATE_IMAGE_FAILED_PREFIX)) {
+			String[] fields = body.split("\\|");
+			if (fields.length >= 4) {
+				try {
+					int received = Integer.parseInt(fields[2]), total = Math.max(1, Integer.parseInt(fields[3]));
+					progressValue = Math.max(0, Math.min(100, received * 100 / total));
+					status = body.startsWith(PRIVATE_IMAGE_FAILED_PREFIX)
+							? "Képátvitel sikertelen · " + received + "/" + total + " csomag"
+							: "Kép érkezik · " + received + "/" + total + " csomag";
+				} catch (NumberFormatException ignored) { }
+			}
+		}
+		android.widget.ListView list = binding.messages;
+		int first = list.getFirstVisiblePosition();
+		if (displayPosition < first || displayPosition > list.getLastVisiblePosition()) return;
+		View row = list.getChildAt(displayPosition - first);
+		if (row == null) return;
+		TextView label = row.findViewById(R.id.message_image_status);
+		ProgressBar bar = row.findViewById(R.id.message_image_progress);
+		if (label != null) {
+			label.setText(status == null ? "" : status);
+			label.setVisibility(status == null ? View.GONE : View.VISIBLE);
+		}
+		if (bar != null) {
+			if (progressValue >= 0 && progressValue < 100) {
+				bar.setMax(100);
+				bar.setProgress(progressValue);
+				bar.setVisibility(View.VISIBLE);
+			} else bar.setVisibility(View.GONE);
+		}
+	}
+
 	private void refreshPrivateChat() {
 		if (activePrivatePartner == null) return;
 		// Preserve the reader's viewport when a message/status update rebuilds the adapter.
