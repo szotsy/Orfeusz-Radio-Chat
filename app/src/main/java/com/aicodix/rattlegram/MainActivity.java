@@ -155,6 +155,7 @@ public class MainActivity extends AppCompatActivity {
 
 	private ActivityMainBinding binding;
 	private static final long RESEND_HINT_DELAY_MS = 30000L;
+	private static final long DECODE_FAILED_HINT_DURATION_MS = 30L * 60L * 1000L;
 	private ArrayAdapter<String> messages;
 	private final Handler resendHintHandler = new Handler(Looper.getMainLooper());
 	private final Runnable resendHintRunnable = () -> {
@@ -214,7 +215,15 @@ public class MainActivity extends AppCompatActivity {
 				decodingFailedItem = failedHeader.length > 2
 						&& failedHeader[2].equals(getString(R.string.decoding_failed));
 			}
-			boolean showResendHint = decodingFailedItem && isLatestRealMessage;
+			boolean showResendHint = false;
+			if (decodingFailedItem && isLatestRealMessage) {
+				String[] failedLines = item.split("\\n", 2);
+				String[] failedHeader = failedLines[0].split(" - ", 3);
+				try {
+					long failedAt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).parse(failedHeader[0]).getTime();
+					showResendHint = System.currentTimeMillis() - failedAt < DECODE_FAILED_HINT_DURATION_MS;
+				} catch (Exception ignored) { showResendHint = false; }
+			}
 			if (isLatestRealMessage && item.startsWith(OUTGOING_MARKER)) {
 				String rawHint = item.substring(OUTGOING_MARKER.length());
 				if (rawHint.startsWith(DELIVERED_MARKER)) rawHint = rawHint.substring(DELIVERED_MARKER.length());
@@ -1129,6 +1138,10 @@ public class MainActivity extends AppCompatActivity {
 
 	private void addLine(String call, String info, String quality) {
 		addString(getString(R.string.title_line, currentTime(), call, info), isOutgoingInfo(info), quality);
+		if (info.equals(getString(R.string.decoding_failed))) {
+			resendHintHandler.removeCallbacks(resendHintRunnable);
+			resendHintHandler.postDelayed(resendHintRunnable, DECODE_FAILED_HINT_DURATION_MS);
+		}
 		if (!isOutgoingInfo(info) && (info.equals(getString(R.string.preamble_ping))
 				|| info.equals(getString(R.string.received)))) notifyForMessage();
 	}
