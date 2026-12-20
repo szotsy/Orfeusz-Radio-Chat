@@ -658,8 +658,8 @@ public class MainActivity extends AppCompatActivity {
 							} else if (receivedText.startsWith("ORPONG1|")) {
 								handleNetworkPong(receivedSender, receivedText);
 							} else if (receivedText.startsWith("ORCTRL1|RESEND|G|")) {
-								String[] request = receivedText.split("\\|", 4);
-								if (request.length == 4) resendLastGroupMessage(receivedSender, request[2], request[3]);
+								String[] request = receivedText.split("\\|", 5);
+								if (request.length == 5) resendLastGroupMessage(receivedSender, request[3], request[4]);
 							} else if (receivedText.equals("ORCTRL1|RESEND|G")) {
 								resendLastGroupMessage(receivedSender, callSign, "0");
 							} else if (receivedText.startsWith("ORCTRL1|GPS|G|")) {
