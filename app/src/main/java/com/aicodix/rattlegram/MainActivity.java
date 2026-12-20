@@ -853,7 +853,9 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private boolean passesVoiceSquelch(short[] samples) {
-		if (samples == null || samples.length == 0 || !looksLikeSpeech(samples)) return false;
+		// Keep the proven level-based analogue squelch. Spectral speech classification
+		// was too aggressive for narrow-band radio audio and suppressed real speech.
+		if (samples == null || samples.length == 0) return false;
 		int channels = recordChannel == 0 ? 1 : 2;
 		int count = samples.length / channels;
 		if (count <= 0) return false;
@@ -1360,6 +1362,12 @@ public class MainActivity extends AppCompatActivity {
 			android.widget.Toast.makeText(this, R.string.audio_setup_failed, android.widget.Toast.LENGTH_SHORT).show();
 			return;
 		}
+		// Use mutually exclusive capture states: stop the jack receiver before
+		// opening the phone microphone. Two simultaneous AudioRecord instances
+		// can be mixed or arbitrated by Android and cause feedback/failed PTT.
+		pttActive = true;
+		stopListening();
+		silencePhoneSpeakerForPtt();
 		AudioRecord recorder = null;
 		AudioTrack track = null;
 		try {
@@ -1395,8 +1403,7 @@ public class MainActivity extends AppCompatActivity {
 			applyPttRadioOutputRoute(track);
 			pttRecord = recorder;
 			pttTrack = track;
-			pttActive = true;
-			silencePhoneSpeakerForPtt();
+			if (!pttActive) throw new IllegalStateException("PTT released during startup");
 			recorder.startRecording();
 			track.play();
 			binding.pttButton.setIconResource(R.drawable.or_ptt_mic_active);
@@ -1913,7 +1920,9 @@ public class MainActivity extends AppCompatActivity {
 			messageSoundEnabled = pref.getBoolean("messageSoundEnabled", true);
 			audioRouteMode = pref.getInt("audioRouteMode", ROUTE_AUTO);
 			pttMicGain = Math.max(1.0f, Math.min(5.0f, pref.getFloat("pttMicGain", 2.0f)));
-			pttWakeToneEnabled = false;
+			// The radio VOX needs the short wake burst before microphone speech.
+			// Respect the user's setting; keep it enabled on fresh installations.
+			pttWakeToneEnabled = pref.getBoolean("pttWakeToneEnabled", true);
 			vibrationDuration = pref.getInt("vibrationDuration", 180);
 			vibrationPause = pref.getInt("vibrationPause", 120);
 			vibrationRepeats = pref.getInt("vibrationRepeats", 2);
