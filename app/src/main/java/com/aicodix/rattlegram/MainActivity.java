@@ -409,7 +409,7 @@ public class MainActivity extends AppCompatActivity {
 			int maxBubbleWidth = Math.min((int) (420f * density), (int) (screenWidthPx * 0.70f));
 			meta.setMaxWidth(maxBubbleWidth);
 			text.setMaxWidth(maxBubbleWidth);
-			String clock = timestamp.length() >= 16 ? timestamp.substring(11, 16) : "";
+			String clock = timestamp.matches("\\d{2}:\\d{2}") ? timestamp : (timestamp.length() >= 16 ? timestamp.substring(11, 16) : "");
 			if (gpsSenderView != null && locationMessage) gpsSenderView.setText(sender + (clock.isEmpty() ? "" : "  •  " + clock));
 			String metaText = locationMessage ? (sender + (clock.isEmpty() ? "" : "  •  " + clock)) :
 				(sender + (clock.isEmpty() ? "" : "  •  " + clock));
@@ -1889,6 +1889,12 @@ public class MainActivity extends AppCompatActivity {
 		String item = direction + "|" + id + "|" + encoded + "|" + state + "|" + new SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(new Date());
 		return quality == null ? item : item + "|" + quality;
 	}
+	private String encodePrivateItemWithTimestamp(String direction, String id, String body, String state, String quality) {
+		String encoded = android.util.Base64.encodeToString(body.getBytes(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
+		String item = direction + "|" + id + "|" + encoded + "|" + state + "|"
+				+ new SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(new Date()) + "|" + System.currentTimeMillis();
+		return quality == null ? item : item + "|" + quality;
+	}
 	private String decodePrivateBody(String item) {
 		try { String[] parts = item.split("\\|", 4); return new String(android.util.Base64.decode(parts[2], android.util.Base64.NO_WRAP), StandardCharsets.UTF_8); }
 		catch (Exception ignored) { return ""; }
@@ -2403,7 +2409,7 @@ public class MainActivity extends AppCompatActivity {
 						.putLong("operatorLocationTime_" + sender.toUpperCase(Locale.ROOT), receivedAt)
 						.putInt(SENDER_COLOR_PREFIX + sender.toUpperCase(Locale.ROOT), color).apply();
 					List<String> saved = loadPrivateMessages(sender);
-					saved.add(encodePrivateItem("I", parts[3], "GPS: " + coordinates, "received"));
+					saved.add(encodePrivateItemWithTimestamp("I", parts[3], "GPS: " + coordinates, "received", null));
 					savePrivateMessages(sender, saved);
 					if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
 				}
@@ -2419,7 +2425,7 @@ public class MainActivity extends AppCompatActivity {
 			if (existing.length > 1 && existing[1].equals(parts[3])) { duplicate = true; break; }
 		}
 		if (!duplicate) {
-			saved.add(encodePrivateItem("I", parts[3], parts[4], "received", receivedQuality));
+			saved.add(encodePrivateItemWithTimestamp("I", parts[3], parts[4], "received", receivedQuality));
 			savePrivateMessages(sender, saved);
 		}
 		if (activePrivatePartner == null || !sender.equalsIgnoreCase(activePrivatePartner)) openPrivateChat(sender);
