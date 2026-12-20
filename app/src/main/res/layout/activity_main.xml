@@ -162,6 +162,18 @@
 
 
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/voice_record_button"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="2dp"
+        android:layout_marginBottom="3dp"
+        android:text="@string/voice_record_button"
+        android:textColor="@color/dark"
+        android:textStyle="bold"
+        android:backgroundTint="@color/or_green"
+        app:cornerRadius="12dp" />
+
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/voice_warning"
         android:layout_width="match_parent"
