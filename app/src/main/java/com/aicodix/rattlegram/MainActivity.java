@@ -497,8 +497,7 @@ public class MainActivity extends AppCompatActivity {
 		@Override protected void onDraw(android.graphics.Canvas canvas) {
 			super.onDraw(canvas);
 			float w = getWidth(), h = getHeight();
-			if (w <= 0f || h <= 0f) return;
-			float density = getResources().getDisplayMetrics().density;
+			if (w <= 0f || h <= 0f) return;			float density = getResources().getDisplayMetrics().density;
 			meterPaint.setShader(null);
 			meterPaint.setColor(0xffb0bec5);
 			meterPaint.setTextSize(9f * density);			meterPaint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
@@ -997,8 +996,7 @@ public class MainActivity extends AppCompatActivity {
 		}
 		if (!today.equals(lastDate)) messages.add(DATE_MARKER + today);
 		int count = 100;
-		while (messages.getCount() > count - 2) messages.remove(messages.getItem(0));
-		messages.add((outgoing ? OUTGOING_MARKER : "") + qualityPrefix(quality) + str);
+		while (messages.getCount() > count - 2) messages.remove(messages.getItem(0));		messages.add((outgoing ? OUTGOING_MARKER : "") + qualityPrefix(quality) + str);
 		if (outgoing && !str.startsWith(LOCATION_MARKER)) {
 			conversationPrefs().edit().putLong("or_last_group_outgoing_at", System.currentTimeMillis()).apply();			scheduleResendHint();
 		}
@@ -1259,6 +1257,8 @@ public class MainActivity extends AppCompatActivity {
 					imagePickerActive = false;
 					imagePickerAnchorPosition = -1;
 				} else {
+					imagePickerActive = false;
+					restoreImagePickerViewport();
 					android.widget.Toast.makeText(this, "A képválasztó nem adott vissza képfájlt.", android.widget.Toast.LENGTH_LONG).show();
 				}
 			} else {
@@ -1497,8 +1497,7 @@ public class MainActivity extends AppCompatActivity {
 			recordRate = outputRate;
 			outputChannel = state.getInt("outputChannel", 0);
 			recordChannel = state.getInt("recordChannel", 0);
-			audioSource = state.getInt("audioSource", MediaRecorder.AudioSource.DEFAULT);
-			carrierFrequency = state.getInt("carrierFrequency", defaultCarrierFrequency);
+			audioSource = state.getInt("audioSource", MediaRecorder.AudioSource.DEFAULT);			carrierFrequency = state.getInt("carrierFrequency", defaultCarrierFrequency);
 			noiseSymbols = state.getInt("noiseSymbols", defaultNoiseSymbols);
 			callSign = state.getString("callSign", defaultCallSign);
 			audioRouteMode = getPreferences(Context.MODE_PRIVATE).getInt("audioRouteMode", ROUTE_AUTO);
@@ -1997,8 +1996,7 @@ public class MainActivity extends AppCompatActivity {
 
 	private Bitmap decodeSelectedImage(Uri uri) throws Exception {
 		Exception decoderError = null;
-		if (Build.VERSION.SDK_INT >= 28) {
-			try {
+		if (Build.VERSION.SDK_INT >= 28) {			try {
 				ImageDecoder.Source imageSource = ImageDecoder.createSource(getContentResolver(), uri);
 				return ImageDecoder.decodeBitmap(imageSource, (decoder, info, source) -> {
 					int width = info.getSize().getWidth();
@@ -2497,8 +2495,7 @@ public class MainActivity extends AppCompatActivity {
 			imageTransmitQueue.addAll(retry);
 			return;
 		}
-		imageTransmitQueue.clear();
-		imageTransmitQueue.addAll(retry);
+		imageTransmitQueue.clear();		imageTransmitQueue.addAll(retry);
 		imageSending = true;
 		stopListening();
 		continueImageTransmission();
@@ -2997,8 +2994,7 @@ public class MainActivity extends AppCompatActivity {
 					audioRouteMode = which;
 					storeSettings();
 					releaseAudioRecord();
-					initAudioRecord(true);
-					if (audioTrack != null) {
+					initAudioRecord(true);					if (audioTrack != null) {
 						if (audioTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) audioTrack.stop();
 						audioTrack.release();
 						audioTrack = null;
@@ -3497,8 +3493,7 @@ public class MainActivity extends AppCompatActivity {
 		configureEncoder(data, callTerm(), carrierFrequency, noiseSymbols, false);
 		for (int i = 0; i < 5; ++i) {
 			produceEncoder(outputBuffer, outputChannel);
-			audioTrack.write(outputBuffer, 0, outputBuffer.length);
-		}
+			audioTrack.write(outputBuffer, 0, outputBuffer.length);		}
 		audioTrack.play();
 		setStatus(getString(R.string.transmitting));
 	}
