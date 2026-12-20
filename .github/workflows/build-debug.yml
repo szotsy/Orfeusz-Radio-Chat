@@ -1,5 +1,5 @@
 name: Build Orfeusz debug APK
-# Rebuild after private ACK reception-quality indicator support.
+# Rebuild after clearing completed image reception warnings.
 
 on:
   push:
