@@ -165,6 +165,7 @@ A készülék tartós tárhelyére kizárólag a dekódolt szöveges üzenetek k
     <string name="audio_level_meter">HANGSZINT</string>
     <string name="receive_signal_meter">VÉTELI JELSZINT</string>
     <string name="image_attach">Kép csatolása</string>
+    <string name="image_picker_title">Kép kiválasztása</string>
     <string name="image_private_only">Képet csak privát beszélgetésben lehet küldeni.</string>
     <string name="image_sending">Tömörített kép küldése (%1$d bájt, %2$d csomag)…</string>
     <string name="image_send_failed">A kép nem készíthető elő rádiós küldésre.</string>
