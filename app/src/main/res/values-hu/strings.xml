@@ -54,6 +54,8 @@
     <string name="quarter_second">1/4 mp</string>
     <string name="half_second">1/2 mp</string>
     <string name="one_second">1 mp</string>
+    <string name="one_and_half_seconds">1,5 mp</string>
+    <string name="two_and_half_seconds">2,5 mp</string>
     <string name="two_seconds">2 mp</string>
     <string name="four_seconds">4 mp</string>
     <string name="eight_seconds">Nyolc másodperc</string>
