@@ -2016,7 +2016,7 @@ public class MainActivity extends AppCompatActivity {
 			String imageHeader="ORI1|"+activePrivatePartner+"|"+id+"|00|00|"+crcText+"|";
 			int chunkSize=170-imageHeader.getBytes(StandardCharsets.US_ASCII).length;
 			int total=(encoded.length()+chunkSize-1)/chunkSize;
-			if(total<1||total>24)throw new IllegalStateException("A kép túl nagy a rádiós átvitelhez.");
+			if(total<1||total>48)throw new IllegalStateException("A kép túl nagy a rádiós átvitelhez.");
 			List<String> packets=new ArrayList<>(total);
 			for(int i=0;i<total;i++) {
 				String part=encoded.substring(i*chunkSize,Math.min(encoded.length(),(i+1)*chunkSize));
@@ -2082,32 +2082,32 @@ public class MainActivity extends AppCompatActivity {
 
 	private byte[] compressRadioImage(Bitmap source) throws Exception {
 		int width = source.getWidth(), height = source.getHeight();
-		float scale = Math.min(1f, Math.min(320f / width, 320f / height));
+		float scale = Math.min(1f, Math.min(480f / width, 480f / height));
 		width = Math.max(1, Math.round(width * scale)); height = Math.max(1, Math.round(height * scale));
 		Bitmap scaled = Bitmap.createScaledBitmap(source, width, height, true);
 		try {
-			// The radio protocol allows at most 24 chunks (2880 Base64 characters).
+			// The radio protocol allows at most 48 chunks; keep each radio frame unchanged.
 			// Keep reducing dimensions until the JPEG is guaranteed to fit, including
 			// very narrow portrait photos; do not stop at an arbitrary width threshold.
 			for (int pass = 0; pass < 24; pass++) {
-				for (int quality : new int[]{82, 74, 66, 58, 50, 42, 34, 26, 18, 12}) {
+				for (int quality : new int[]{90, 86, 82, 78, 74, 70, 66, 62, 58, 54, 50, 46, 42, 38, 34, 30}) {
 					ByteArrayOutputStream out = new ByteArrayOutputStream();
 					if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, out))
 						throw new IllegalStateException("JPEG compression failed");
 					byte[] bytes = out.toByteArray();
-					if (bytes.length <= 2200) return bytes;
+					if (bytes.length <= 4500) return bytes;
 				}
 				if (width <= 24 || height <= 24) break;
-				int nextW = Math.max(24, Math.round(width * 0.78f));
-				int nextH = Math.max(24, Math.round(height * 0.78f));
+				int nextW = Math.max(24, Math.round(width * 0.88f));
+				int nextH = Math.max(24, Math.round(height * 0.88f));
 				if (nextW == width && nextH == height) break;
 				Bitmap smaller = Bitmap.createScaledBitmap(scaled, nextW, nextH, true);
 				scaled.recycle(); scaled = smaller; width = nextW; height = nextH;
 			}
 			ByteArrayOutputStream out = new ByteArrayOutputStream();
-			scaled.compress(Bitmap.CompressFormat.JPEG, 8, out);
+			scaled.compress(Bitmap.CompressFormat.JPEG, 20, out);
 			byte[] result = out.toByteArray();
-			if (result.length > 2200) throw new IllegalStateException("Image exceeds radio transfer limit even at minimum size");
+			if (result.length > 4500) throw new IllegalStateException("Image exceeds radio transfer limit even at minimum size");
 			return result;
 		} finally { if (!scaled.isRecycled()) scaled.recycle(); }
 	}
@@ -2161,7 +2161,7 @@ public class MainActivity extends AppCompatActivity {
 		String key = sender.toUpperCase(Locale.ROOT) + ":" + fields[1];
 		try {
 			int sequence = Integer.parseInt(fields[2]), total = Integer.parseInt(fields[3]);
-			if (total < 1 || total > 24 || sequence < 0 || sequence >= total || fields[5].length() > 140) return;
+			if (total < 1 || total > 48 || sequence < 0 || sequence >= total || fields[5].length() > 140) return;
 			ImageTransfer transfer = incomingImages.get(key);
 			if (transfer == null) {
 				if (incomingImages.size() >= 3) return;
@@ -2188,7 +2188,7 @@ public class MainActivity extends AppCompatActivity {
 			byte[] jpeg = android.util.Base64.decode(joined.toString(), android.util.Base64.DEFAULT);
 			CRC32 crc = new CRC32(); crc.update(jpeg);
 			if (!String.format(Locale.US, "%08X", crc.getValue()).equalsIgnoreCase(transfer.crc)
-					|| jpeg.length < 100 || jpeg.length > 2200 || jpeg[0] != (byte)0xFF || jpeg[1] != (byte)0xD8) {
+					|| jpeg.length < 100 || jpeg.length > 4500 || jpeg[0] != (byte)0xFF || jpeg[1] != (byte)0xD8) {
 				// CRC/decode corruption is treated like a lost fragment: request a clean replay.
 				scheduleIncomingImageRetry(key, sender, fields[1], transfer);
 				return;
