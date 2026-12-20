@@ -977,14 +977,20 @@ public class MainActivity extends AppCompatActivity {
 		return null;
 	}
 
-	private void applyInputRoute(AudioRecord recorder) {
-		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || recorder == null) return;
-		int type = audioRouteMode == ROUTE_JACK ? android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET
-				: audioRouteMode == ROUTE_INTERNAL ? android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC : -1;
-		if (type < 0) return;
-		android.media.AudioDeviceInfo device = findAudioDevice(type, true);
-		if (device != null && !recorder.setPreferredDevice(device))
-			android.util.Log.w("OrfeuszAudio", "Input route preference rejected: " + type);
+	private boolean applyInputRoute(AudioRecord recorder) {
+		// Continuous modem reception must use the headset microphone only.
+		// The phone's built-in microphone is reserved for the dedicated PTT recorder.
+		if (recorder == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false;
+		android.media.AudioDeviceInfo headsetMic =
+				findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, true);
+		if (headsetMic == null) {
+			android.util.Log.w("OrfeuszAudio", "Headset microphone not connected; refusing built-in mic fallback");
+			return false;
+		}
+		boolean accepted = recorder.setPreferredDevice(headsetMic);
+		if (!accepted)
+			android.util.Log.w("OrfeuszAudio", "Headset microphone route preference rejected");
+		return accepted;
 	}
 
 	private void applyOutputRoute(AudioTrack track) {
@@ -1515,7 +1521,13 @@ public class MainActivity extends AppCompatActivity {
 						audioCallbackThread.start();
 						audioCallbackHandler = new Handler(audioCallbackThread.getLooper());
 					}
-					applyInputRoute(audioRecord);
+					if (!applyInputRoute(audioRecord)) {
+						audioRecord.release();
+						audioRecord = null;
+						destroyDecoder();
+						setStatus(getString(R.string.audio_route_jack_missing));
+						return;
+					}
 					audioRecord.setRecordPositionUpdateListener(recordListener, audioCallbackHandler);
 					audioRecord.setPositionNotificationPeriod(recordCount);
 					if (restart)
