@@ -23,3 +23,13 @@ Direct Android dependencies include AndroidX AppCompat and ConstraintLayout, and
 Organic Maps is an optional, separately installed application. Orfeusz only shares GPX files with it; no Organic Maps source code, map data, SDK or map tiles are bundled in Orfeusz.
 
 Before redistributing an APK, retain all applicable third-party notices and verify the licenses of the exact dependency versions included in that build.
+
+## Real-ESRGAN General-x4v3 model — BSD 3-Clause
+
+- Model: LiteRT Community Real-ESRGAN General-x4v3
+- Source: https://huggingface.co/litert-community/real-esrgan-x4v3-litert
+- Model revision: `0a6fc35ba3e34e80b53f43089c1d2b612d33bea9`
+- Runtime: TensorFlow Lite Interpreter 2.14.0 (CPU by default; optional GPU delegate with CPU fallback)
+- License: [THIRD_PARTY_LICENSES/REAL-ESRGAN-BSD-3CLAUSE.txt](THIRD_PARTY_LICENSES/REAL-ESRGAN-BSD-3CLAUSE.txt)
+
+The model is processed locally on the device. AI-generated detail is an estimate and must not be treated as evidence or authentic documentation.
