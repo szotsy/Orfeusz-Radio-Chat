@@ -1926,7 +1926,7 @@ public class MainActivity extends AppCompatActivity {
 			List<String> saved=loadPrivateMessages(activePrivatePartner);saved.add(encodePrivateItem("O",id,body,"sent")+"|"+System.currentTimeMillis());
 			savePrivateMessages(activePrivatePartner,saved);refreshPrivateChat();imageTransmitQueue.clear();imageTransmitQueue.addAll(packets);
 			imageSending=true;stopListening();continueImageTransmission();
-			android.widget.Toast.makeText(this,getString(R.string.image_sending,tiles.stream().mapToInt(x->x.length).sum(),packets.size()),android.widget.Toast.LENGTH_LONG).show();
+			android.widget.Toast.makeText(this,getString(R.string.image_sending,tiles.get(0).length+tiles.get(1).length+tiles.get(2).length+tiles.get(3).length,packets.size()),android.widget.Toast.LENGTH_LONG).show();
 		}catch(Exception ex){android.util.Log.e("OrfeuszImage","Raster preparation failed",ex);String why=ex.getMessage()==null?ex.getClass().getSimpleName():ex.getMessage();android.widget.Toast.makeText(this,"A kép rádiós előkészítése sikertelen: "+why,android.widget.Toast.LENGTH_LONG).show();}
 	}
 
@@ -1978,7 +1978,7 @@ public class MainActivity extends AppCompatActivity {
 		List<String> saved=loadPrivateMessages(sender);
 		for(int i=0;i<saved.size();i++){String[] old=saved.get(i).split("\\|",4);if(old.length<3||!old[1].equalsIgnoreCase(id))continue;
 			String[] p=decodePrivateBody(saved.get(i)).split("\\|",7);if(p.length!=7||!p[0].equals("ORRASTER2"))return;p[tile+3]=encoded;
-			saved.set(i,encodePrivateItem(old[0],id,String.join("|",p),"receiving"));savePrivateMessages(sender,saved);
+			saved.set(i,encodePrivateItem(old[0],id,p[0]+"|"+p[1]+"|"+p[2]+"|"+p[3]+"|"+p[4]+"|"+p[5]+"|"+p[6],"receiving"));savePrivateMessages(sender,saved);
 			if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat();return;}
 	}
 	private void updateRasterStatus(String sender,String id){
