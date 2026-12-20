@@ -474,9 +474,7 @@ public class MainActivity extends AppCompatActivity {
 	private final Handler receivedSpeechVolumeHandler = new Handler(Looper.getMainLooper());
 	private int previousMediaVolume = -1;
 	private boolean mediaVolumeBoostActive;
-	private long lastPttWakeDetectedMs;
-	private int speechPlaybackConsecutiveFrames;
-	private long lastSpeechPlaybackFrameMs;
+	private volatile boolean digitalReceiveActive;
 	private volatile boolean pttActive;
 	private int configuredPttKeyCode;
 	private boolean capturingPttKey;
@@ -609,40 +607,13 @@ public class MainActivity extends AppCompatActivity {
 				samplesRead += count;
 			}
 			long receiveNow = android.os.SystemClock.elapsedRealtime();
-			boolean wakeDetected = hasOrVoicePilot(recordBuffer);
-			if (wakeDetected) {
-				lastPttWakeDetectedMs = receiveNow;
-				orVoicePilotConsecutiveFrames = Math.min(orVoicePilotConsecutiveFrames + 1, 4);
-			} else {
-				orVoicePilotConsecutiveFrames = 0;
-			}
-			// The short 2500 Hz wake burst identifies an OR PTT start. Once it has
-			// been heard, use speech characteristics (not an audible pilot tone)
-			// to distinguish analogue voice from the digital modem waveform.
-			boolean recentOrWake = receiveNow - lastPttWakeDetectedMs <= 2500L;
-			boolean speechFrame = recentOrWake && looksLikeSpeech(recordBuffer);
-			if (speechFrame) speechPlaybackConsecutiveFrames = Math.min(speechPlaybackConsecutiveFrames + 1, 3);
-			else speechPlaybackConsecutiveFrames = 0;
-			orVoicePilotDetected = recentOrWake && speechPlaybackConsecutiveFrames >= 2;
-			if (orVoicePilotDetected && !pttActive
-					&& (audioTrack == null || audioTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING)) {
-				playReceivedSpeech(recordBuffer);
-				lastSpeechPlaybackFrameMs = receiveNow;
-			} else if (orVoicePilotDetected && !pttActive) {
-				playReceivedSpeech(recordBuffer);
-				lastSpeechPlaybackFrameMs = receiveNow;
-			} else if (receivedSpeechTrack != null && receiveNow - lastSpeechPlaybackFrameMs < 450L && !pttActive) {
-				// Short hangover bridges natural gaps between syllables.
-				playReceivedSpeech(recordBuffer);
-			} else {
-				stopReceivedSpeechPlayback();
-			}
 			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
 				updateReceiveLevel(recordBuffer);
+				if (!pttActive) playReceivedSpeech(recordBuffer);
+				else stopReceivedSpeechPlayback();
 				return;
 			}
 			int status = processDecoder();
-			updateReceiveLevel(recordBuffer);
 			final int STATUS_OKAY = 0;
 			final int STATUS_FAIL = 1;
 			final int STATUS_SYNC = 2;
@@ -650,6 +621,15 @@ public class MainActivity extends AppCompatActivity {
 			final int STATUS_HEAP = 4;
 			final int STATUS_NOPE = 5;
 			final int STATUS_PING = 6;
+			// SYNC is the modem's positive indication that a digital transmission
+			// has been detected. Keep muting through intermediate OKAY frames until
+			// the decoder reports a terminal state, so modem audio never reaches the speaker.
+			boolean digitalFrame = digitalReceiveActive || status == STATUS_SYNC
+					|| status == STATUS_DONE || status == STATUS_NOPE || status == STATUS_PING;
+			if (status == STATUS_SYNC) digitalReceiveActive = true;
+			if (!digitalFrame && !pttActive) playReceivedSpeech(recordBuffer);
+			else stopReceivedSpeechPlayback();
+			updateReceiveLevel(recordBuffer);
 			switch (status) {
 				case STATUS_OKAY:
 					break;
@@ -712,6 +692,10 @@ public class MainActivity extends AppCompatActivity {
 						});
 					}
 					break;
+			}
+			if (status == STATUS_DONE || status == STATUS_FAIL || status == STATUS_NOPE
+					|| status == STATUS_PING || status == STATUS_HEAP) {
+				digitalReceiveActive = false;
 			}
 		}
 	};
