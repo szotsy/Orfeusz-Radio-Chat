@@ -192,4 +192,9 @@ The resulting text message from the COFDMTV decoder is the only data that gets s
     <string name="ping_response">Ping response received</string>
     <string name="audio_level_meter">AUDIO LEVEL</string>
     <string name="receive_signal_meter">RECEIVE LEVEL</string>
+    <string name="image_attach">Attach image</string>
+    <string name="image_private_only">Images can only be sent in a private chat.</string>
+    <string name="image_sending">Sending compressed image (%1$d bytes, %2$d packets)…</string>
+    <string name="image_send_failed">The image could not be prepared for radio transmission.</string>
+    <string name="image_message_label">📷 Image</string>
 </resources>

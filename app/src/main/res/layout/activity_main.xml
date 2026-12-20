@@ -223,6 +223,17 @@
             android:paddingTop="2dp"
             android:paddingBottom="2dp">
 
+            <ImageButton
+                android:id="@+id/image_attach_button"
+                android:layout_width="42dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="3dp"
+                android:background="@android:color/transparent"
+                android:src="@android:drawable/ic_menu_gallery"
+                android:tint="@color/or_green"
+                android:contentDescription="@string/image_attach"
+                android:scaleType="centerInside" />
+
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"

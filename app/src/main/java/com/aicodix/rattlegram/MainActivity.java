@@ -74,6 +74,8 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.inputmethod.EditorInfo;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.graphics.drawable.GradientDrawable;
@@ -94,6 +96,7 @@ import com.aicodix.rattlegram.databinding.ActivityMainBinding;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -105,6 +108,7 @@ import java.util.Set;
 import java.util.LinkedHashSet;
 import java.util.Collections;
 import java.util.UUID;
+import java.util.zip.CRC32;
 import android.view.MotionEvent;
 
 
@@ -142,6 +146,16 @@ public class MainActivity extends AppCompatActivity {
 	private TextView privateBackHint;
 	private ObjectAnimator privateBackHintAnimator;
 	private static final int ARCHIVE_TREE_REQUEST = 731;
+	private static final int IMAGE_PICK_REQUEST = 732;
+	private static final String PRIVATE_IMAGE_PREFIX = "ORPHOTO1|";
+	private final ArrayDeque<String> imageTransmitQueue = new ArrayDeque<>();
+	private final ArrayDeque<String> deferredTransmitQueue = new ArrayDeque<>();
+	private final Map<String, ImageTransfer> incomingImages = new HashMap<>();
+	private boolean imageSending;
+	private static class ImageTransfer {
+		final String[] chunks; final String crc; final long createdAt;
+		ImageTransfer(int total, String crc) { chunks = new String[total]; this.crc = crc; createdAt = System.currentTimeMillis(); }
+	}
 	private static final String ARCHIVE_NAME = "orfeusz_conversations.orc";
 	private static final String ARCHIVE_URI_KEY = "or_archive_tree_uri";
 	private boolean archiveRestoreAttempted;
@@ -288,6 +302,13 @@ public class MainActivity extends AppCompatActivity {
 			if (info.endsWith(":")) info = info.substring(0, info.length() - 1);
 			outgoing = outgoing || info.equals(getString(R.string.transmitted)) || info.equals(getString(R.string.sent_ping)) || info.equals(getString(R.string.availability_message, sender));
 			String body = lines.length > 1 ? lines[1] : info;
+			ImageView messageImage = row.findViewById(R.id.message_image);
+			boolean imageMessage = body.startsWith(PRIVATE_IMAGE_PREFIX);
+			if (messageImage != null) {
+				if (imageMessage) { try { byte[] bytes = android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()), android.util.Base64.DEFAULT); Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length); messageImage.setImageBitmap(bmp); messageImage.setVisibility(View.VISIBLE); } catch (Exception ignored) { messageImage.setVisibility(View.GONE); } }
+				else { messageImage.setImageDrawable(null); messageImage.setVisibility(View.GONE); }
+			}
+			if (imageMessage) body = getString(R.string.image_message_label);
 			if (locationMessage) body = getString(outgoing ? R.string.location_sent : R.string.location_shared);
 			if (info.equals(getString(R.string.sent_ping)) || info.equals(getString(R.string.preamble_ping)))
 				body = getString(R.string.ping);
@@ -509,7 +530,8 @@ public class MainActivity extends AppCompatActivity {
 				audioTrack.write(outputBuffer, 0, outputBuffer.length);
 			} else {
 				audioTrack.stop();
-				handler.postDelayed(() -> startListening(), 1000);
+				if (imageSending) handler.post(() -> continueImageTransmission());
+				else handler.postDelayed(() -> startListening(), 1000);
 			}
 		}
 	};
@@ -1164,6 +1186,7 @@ public class MainActivity extends AppCompatActivity {
 	@Override
 	protected void onActivityResult(int requestCode, int resultCode, Intent data) {
 		super.onActivityResult(requestCode, resultCode, data);
+		if (requestCode == IMAGE_PICK_REQUEST) { if (resultCode == RESULT_OK && data != null && data.getData() != null) sendSelectedImage(data.getData()); return; }
 		if (requestCode != ARCHIVE_TREE_REQUEST || resultCode != RESULT_OK || data == null || data.getData() == null) return;
 		Uri tree = data.getData();
 		try {
@@ -1448,6 +1471,8 @@ public class MainActivity extends AppCompatActivity {
 		binding.pingButton.setOnClickListener(v -> transmitAvailability());
 		binding.partnersButton.setOnClickListener(v -> showPartnerList());
 		binding.sendLocationButton.setOnClickListener(v -> requestLocationForSharing());
+		binding.imageAttachButton.setVisibility(View.GONE);
+		binding.imageAttachButton.setOnClickListener(v -> chooseImageForPrivateChat());
 		binding.deleteMessagesButton.setOnClickListener(v -> deleteMessages());
 		TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(binding.callsignInput, 9, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
 		binding.callsignInput.setSelection(binding.callsignInput.getText().length());
@@ -1710,7 +1735,123 @@ public class MainActivity extends AppCompatActivity {
 		try { String[] parts = item.split("\\|", 4); return new String(android.util.Base64.decode(parts[2], android.util.Base64.NO_WRAP), StandardCharsets.UTF_8); }
 		catch (Exception ignored) { return ""; }
 	}
+
+	private void chooseImageForPrivateChat() {
+		if (activePrivatePartner == null) {
+			android.widget.Toast.makeText(this, R.string.image_private_only, android.widget.Toast.LENGTH_SHORT).show();
+			return;
+		}
+		Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+		intent.addCategory(Intent.CATEGORY_OPENABLE);
+		intent.setType("image/*");
+		startActivityForResult(intent, IMAGE_PICK_REQUEST);
+	}
+
+	private void sendSelectedImage(Uri uri) {
+		if (activePrivatePartner == null || !ensureCallSign()) return;
+		try {
+			BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true;
+			try (InputStream stream = getContentResolver().openInputStream(uri)) { BitmapFactory.decodeStream(stream, null, bounds); }
+			int sample = 1;
+			while (bounds.outWidth / sample > 640 || bounds.outHeight / sample > 480) sample *= 2;
+			BitmapFactory.Options options = new BitmapFactory.Options(); options.inSampleSize = sample;
+			Bitmap source;
+			try (InputStream stream = getContentResolver().openInputStream(uri)) { source = BitmapFactory.decodeStream(stream, null, options); }
+			if (source == null) throw new IllegalArgumentException("Invalid image");
+			byte[] jpeg = compressRadioImage(source); source.recycle();
+			if (jpeg.length > 1400) throw new IllegalStateException("Image too large");
+			String encoded = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
+			String imageId = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
+			CRC32 crc = new CRC32(); crc.update(jpeg);
+			String crcText = String.format(Locale.US, "%08X", crc.getValue());
+			List<String> packets = new ArrayList<>();
+			int chunkChars = 108;
+			int total = (encoded.length() + chunkChars - 1) / chunkChars;
+			for (int index = 0; index < total; index++) {
+				String chunk = encoded.substring(index * chunkChars, Math.min(encoded.length(), (index + 1) * chunkChars));
+				String body = String.format(Locale.US, "ORIMG1|%s|%02d|%02d|%s|%s", imageId, index, total, crcText, chunk);
+				String messageId = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+				String wire = "ORMSG1|D|" + activePrivatePartner + "|" + messageId + "|" + body;
+				if (wire.getBytes(StandardCharsets.US_ASCII).length > 170) throw new IllegalStateException("Image packet too large");
+				packets.add(wire);
+			}
+			List<String> saved = loadPrivateMessages(activePrivatePartner);
+			String imageBody = PRIVATE_IMAGE_PREFIX + android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
+			saved.add(encodePrivateItem("O", imageId, imageBody, "sent") + "|" + System.currentTimeMillis());
+			savePrivateMessages(activePrivatePartner, saved); refreshPrivateChat();
+			imageTransmitQueue.clear(); imageTransmitQueue.addAll(packets);
+			imageSending = true; stopListening(); continueImageTransmission();
+			android.widget.Toast.makeText(this, getString(R.string.image_sending, jpeg.length, packets.size()), android.widget.Toast.LENGTH_LONG).show();
+		} catch (Exception e) {
+			android.widget.Toast.makeText(this, R.string.image_send_failed, android.widget.Toast.LENGTH_LONG).show();
+		}
+	}
+
+	private byte[] compressRadioImage(Bitmap source) throws Exception {
+		int width = source.getWidth(), height = source.getHeight();
+		float scale = Math.min(1f, Math.min(160f / width, 120f / height));
+		width = Math.max(1, Math.round(width * scale)); height = Math.max(1, Math.round(height * scale));
+		Bitmap scaled = Bitmap.createScaledBitmap(source, width, height, true);
+		try {
+			for (int pass = 0; pass < 5; pass++) {
+				for (int quality : new int[]{48, 40, 34, 28, 22}) {
+					ByteArrayOutputStream out = new ByteArrayOutputStream();
+					scaled.compress(Bitmap.CompressFormat.JPEG, quality, out);
+					byte[] bytes = out.toByteArray(); if (bytes.length <= 1400) return bytes;
+				}
+				if (width <= 96 || height <= 72) break;
+				int nextW = Math.max(96, (int)(width * 0.85f)), nextH = Math.max(72, (int)(height * 0.85f));
+				Bitmap smaller = Bitmap.createScaledBitmap(scaled, nextW, nextH, true);
+				scaled.recycle(); scaled = smaller; width = nextW; height = nextH;
+			}
+			ByteArrayOutputStream out = new ByteArrayOutputStream(); scaled.compress(Bitmap.CompressFormat.JPEG, 18, out); return out.toByteArray();
+		} finally { if (!scaled.isRecycled()) scaled.recycle(); }
+	}
+
+	private void continueImageTransmission() {
+		if (!imageSending || audioTrack == null) return;
+		if (imageTransmitQueue.isEmpty()) {
+			imageSending = false;
+			if (!deferredTransmitQueue.isEmpty()) transmitRawPayload(deferredTransmitQueue.removeFirst());
+			else handler.postDelayed(this::startListening, 500L);
+			return;
+		}
+		String wire = imageTransmitQueue.removeFirst();
+		byte[] data = Arrays.copyOf(wire.getBytes(StandardCharsets.US_ASCII), payload.length);
+		configureEncoder(data, callTerm(), carrierFrequency, noiseSymbols, false);
+		for (int i = 0; i < 5; i++) { produceEncoder(outputBuffer, outputChannel); audioTrack.write(outputBuffer, 0, outputBuffer.length); }
+		audioTrack.play(); setStatus(getString(R.string.transmitting));
+	}
+
+	private void receivePrivateImageChunk(String sender, String wire) {
+		String[] fields = wire.split("\\|", 6);
+		if (fields.length != 6 || !fields[1].matches("[A-Fa-f0-9]{8}") || !fields[2].matches("\\d{2}")
+				|| !fields[3].matches("\\d{2}") || !fields[4].matches("[A-Fa-f0-9]{8}")) return;
+		String key = sender.toUpperCase(Locale.ROOT) + ":" + fields[1];
+		try {
+			int sequence = Integer.parseInt(fields[2]), total = Integer.parseInt(fields[3]);
+			if (total < 1 || total > 24 || sequence < 0 || sequence >= total || fields[5].length() > 120) return;
+			incomingImages.entrySet().removeIf(entry -> System.currentTimeMillis() - entry.getValue().createdAt > 120000L);
+			ImageTransfer transfer = incomingImages.get(key);
+			if (transfer == null) { if (incomingImages.size() >= 3) return; transfer = new ImageTransfer(total, fields[4]); incomingImages.put(key, transfer); }
+			if (transfer.chunks.length != total || !transfer.crc.equalsIgnoreCase(fields[4])) return;
+			transfer.chunks[sequence] = fields[5];
+			for (String chunk : transfer.chunks) if (chunk == null) return;
+			StringBuilder joined = new StringBuilder(); for (String chunk : transfer.chunks) joined.append(chunk);
+			byte[] jpeg = android.util.Base64.decode(joined.toString(), android.util.Base64.DEFAULT);
+			CRC32 crc = new CRC32(); crc.update(jpeg);
+			if (!String.format(Locale.US, "%08X", crc.getValue()).equalsIgnoreCase(transfer.crc)
+					|| jpeg.length < 100 || jpeg.length > 1400 || jpeg[0] != (byte)0xFF || jpeg[1] != (byte)0xD8) { incomingImages.remove(key); return; }
+			String body = PRIVATE_IMAGE_PREFIX + android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
+			List<String> saved = loadPrivateMessages(sender); saved.add(encodePrivateItem("I", fields[1], body, "received")); savePrivateMessages(sender, saved);
+			incomingImages.remove(key);
+			if (activePrivatePartner == null || !sender.equalsIgnoreCase(activePrivatePartner)) openPrivateChat(sender); else refreshPrivateChat();
+			notifyForMessage();
+		} catch (Exception ignored) { incomingImages.remove(key); }
+	}
+
 	private void transmitRawPayload(String text) {
+		if (imageSending) { deferredTransmitQueue.addLast(text); return; }
 		if (audioTrack == null || text.getBytes(StandardCharsets.UTF_8).length > 170) return;
 		stopListening();
 		byte[] data = Arrays.copyOf(text.getBytes(StandardCharsets.UTF_8), payload.length);
@@ -1819,6 +1960,7 @@ public class MainActivity extends AppCompatActivity {
 	private void handlePrivateMessage(String sender, String wire, String receivedQuality) {
 		String[] parts = wire.split("\\|", 5);
 		if (parts.length != 5 || !parts[2].equalsIgnoreCase(callSign) || parts[3].isEmpty()) return;
+		if (parts[4].startsWith("ORIMG1|")) { receivePrivateImageChunk(sender, parts[4]); return; }
 		if ("ORCTRL1|RESEND|P".equals(parts[4])) {
 			handler.postDelayed(() -> {
 				transmitRawPayload("ORMSG1|A|" + parts[3]);
@@ -1980,6 +2122,7 @@ public class MainActivity extends AppCompatActivity {
 		if (partner == null || partner.trim().isEmpty()) return;
 		if (activePrivatePartner == null) draftText = binding.messageInput.getText().toString();
 		activePrivatePartner = partner.trim().toUpperCase(Locale.ROOT);
+		binding.imageAttachButton.setVisibility(View.VISIBLE);
 		lastPrivatePartner = activePrivatePartner;
 		if (privateHeader == null) {
 			privateHeader = new LinearLayout(this);
@@ -2128,6 +2271,7 @@ public class MainActivity extends AppCompatActivity {
 	private void closePrivateChat() {
 		if (activePrivatePartner != null) privateDrafts.put(activePrivatePartner, binding.messageInput.getText().toString());
 		activePrivatePartner = null;
+		binding.imageAttachButton.setVisibility(View.GONE);
 		if (privateBackHintAnimator != null) privateBackHintAnimator.cancel();
 		if (privateBackHint != null) { privateBackHint.setVisibility(View.GONE); privateBackHint.setTranslationX(0f); }
 		if (privateHeader != null && privateHeader.getParent() instanceof ViewGroup)
