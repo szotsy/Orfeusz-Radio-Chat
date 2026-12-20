@@ -1345,7 +1345,7 @@ public class MainActivity extends AppCompatActivity {
 			final AudioTrack output = track;
 			pttThread = new Thread(() -> {
 				short[] frame = new short[Math.max(320, rate / 25)];
-				long pilotSampleIndex = 0L;
+				
 				try {
 					if (pttWakeToneEnabled && pttActive) {
 						// Longer, stronger VOX wake burst for radios with slower/noisier VOX.
