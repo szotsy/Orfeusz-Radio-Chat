@@ -2193,7 +2193,7 @@ public class MainActivity extends AppCompatActivity {
 				saved.set(i, encodePrivateItem(old[0], imageId,
 						PRIVATE_IMAGE_PENDING_PREFIX + imageId + "|" + transfer.receivedCount() + "|" + transfer.chunks.length, "receiving"));
 				savePrivateMessages(sender, saved);
-				if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
+				// Do not rebuild/auto-scroll the chat for every received image fragment.
 				return;
 			}
 		}
@@ -2700,6 +2700,12 @@ public class MainActivity extends AppCompatActivity {
 	}
 	private void refreshPrivateChat() {
 		if (activePrivatePartner == null) return;
+		// Preserve the reader's viewport when a message/status update rebuilds the adapter.
+		android.widget.ListView chatList = binding == null ? null : binding.messages;
+		boolean keepAtBottom = chatList == null || chatList.getCount() == 0 || isChatListAtBottom(chatList);
+		int anchorPosition = chatList == null ? 0 : chatList.getFirstVisiblePosition();
+		View anchorChild = chatList == null ? null : chatList.getChildAt(0);
+		int anchorTop = anchorChild == null ? 0 : anchorChild.getTop();
 		privateChatMessages.clear(); privateChatMessages.addAll(loadPrivateMessages(activePrivatePartner));
 		privateDisplayMessages.clear();
 		String previousDate = "";
@@ -2721,7 +2727,15 @@ public class MainActivity extends AppCompatActivity {
 					+ qualityPrefix(quality) + entry);
 		}
 		if (privateMessageAdapter != null) privateMessageAdapter.notifyDataSetChanged();
-		scrollChatToLatest();
+		if (keepAtBottom) {
+			scrollChatToLatest();
+		} else if (chatList != null) {
+			chatList.post(() -> {
+				if (binding != null && binding.messages == chatList && chatList.getCount() > 0) {
+					chatList.setSelectionFromTop(Math.min(anchorPosition, chatList.getCount() - 1), anchorTop);
+				}
+			});
+		}
 	}
 
 	private static final String PRIVATE_CHAT_COLOR_PREFIX = "privateChatColor_";
