@@ -169,7 +169,7 @@ A készülék tartós tárhelyére kizárólag a dekódolt szöveges üzenetek k
     <string name="image_private_only">Képet csak privát beszélgetésben lehet küldeni.</string>
     <string name="image_sending">Tömörített kép küldése (%1$d bájt, %2$d csomag)…</string>
     <string name="image_send_failed">A kép nem készíthető elő rádiós küldésre.</string>
-    <string name="image_receiving_label">📷 KÉP ÉRKEZIK – kérjük, ne küldjön másik üzenetet!</string>
+    <string name="image_receiving_label">Kép érkezik, ne küldjön másik üzenetet.</string>
     <string name="image_message_label">📷 Kép</string>
     <string name="image_receive_failed">A kép fogadása sikertelen. Kérd meg a küldőt az újbóli elküldésre.</string>
 </resources>
