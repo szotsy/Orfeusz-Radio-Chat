@@ -1231,7 +1231,11 @@ public class MainActivity extends AppCompatActivity {
 				if (archiveNameForCallSign(callSign).equals(name)) return DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
 			}
 		}
-		// Backward compatibility: accept the original single-identity archive once.
+		return null;
+	}
+	private Uri findLegacyArchiveFile(Uri tree) throws Exception {
+		String treeId = DocumentsContract.getTreeDocumentId(tree);
+		Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, treeId);
 		try (Cursor cursor = getContentResolver().query(children, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
 			if (cursor != null) while (cursor.moveToNext()) {
 				if ("orfeusz_conversations.orc".equals(cursor.getString(1)))
@@ -1288,6 +1292,7 @@ public class MainActivity extends AppCompatActivity {
 		archiveRestoreAttempted = true;
 		try {
 			Uri tree = Uri.parse(treeValue), file = findArchiveFile(tree);
+			if (file == null) file = findLegacyArchiveFile(tree);
 			if (file == null) { saveConversationArchive(); return; }
 			byte[] bytes;
 			try (InputStream in = getContentResolver().openInputStream(file); ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {
