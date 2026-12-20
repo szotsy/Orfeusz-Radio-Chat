@@ -2034,10 +2034,11 @@ public class MainActivity extends AppCompatActivity {
 			List<String> saved=loadPrivateMessages(activePrivatePartner);
 			saved.add(encodePrivateItem("O",id,PRIVATE_IMAGE_PREFIX+encoded,"sent")+"|"+System.currentTimeMillis());
 			savePrivateMessages(activePrivatePartner,saved);
-			refreshPrivateChat();
 			imageTransmitQueue.clear();
 			imageTransmitQueue.addAll(packets);
+			// Lock the current chat viewport before refreshing the newly-added image row.
 			imageSending=true;
+			refreshPrivateChat();
 			stopListening();
 			continueImageTransmission();
 			android.widget.Toast.makeText(this,getString(R.string.image_sending,jpeg.length,packets.size()),android.widget.Toast.LENGTH_LONG).show();
@@ -2643,9 +2644,12 @@ public class MainActivity extends AppCompatActivity {
 		int partnerPosition = orderedPartners.indexOf(activePrivatePartner) + 1;
 		String partnerCounter = orderedPartners.size() > 1 ? "  (" + partnerPosition + "/" + orderedPartners.size() + ")" : "";
 		privateHeaderTitle.setText("Közvetlen " + activePrivatePartner + partnerCounter);
-		String savedPrivateChannel = conversationPrefs().getString("privateChannel_" + activePrivatePartner, "");
+		String savedPrivateChannel = conversationPrefs().getString("privateChannel_" + activePrivatePartner, "").trim();
 		privateChannelInput.setText(savedPrivateChannel);
-		if (savedPrivateChannel.trim().isEmpty()) showPrivateChannelDialog(activePrivatePartner);
+		// Remind the operator on every entry: the radio must be switched to this
+		// partner's saved private channel, not merely have the channel stored.
+		if (savedPrivateChannel.isEmpty()) showPrivateChannelDialog(activePrivatePartner);
+		else showPrivateReturnChannelDialog(activePrivatePartner, savedPrivateChannel);
 		binding.callsignLayout.setVisibility(View.GONE);
 		LinearLayout root = (LinearLayout) binding.getRoot();
 		if (privateHeader.getParent() == null) root.addView(privateHeader, 1);
@@ -2779,7 +2783,10 @@ public class MainActivity extends AppCompatActivity {
 		if (activePrivatePartner == null) return;
 		// Preserve the reader's viewport when a message/status update rebuilds the adapter.
 		android.widget.ListView chatList = binding == null ? null : binding.messages;
-		boolean keepAtBottom = chatList == null || chatList.getCount() == 0 || isChatListAtBottom(chatList);
+		// During radio image transmission, never auto-follow the growing chat.
+		// Keep the exact visible row anchored, even if a refresh is triggered by an ACK/NACK.
+		boolean preserveViewport = imageSending;
+		boolean keepAtBottom = !preserveViewport && (chatList == null || chatList.getCount() == 0 || isChatListAtBottom(chatList));
 		int anchorPosition = chatList == null ? 0 : chatList.getFirstVisiblePosition();
 		View anchorChild = chatList == null ? null : chatList.getChildAt(0);
 		int anchorTop = anchorChild == null ? 0 : anchorChild.getTop();
