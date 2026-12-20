@@ -159,6 +159,7 @@ public class MainActivity extends AppCompatActivity {
 	private final ArrayDeque<String> imageTransmitQueue = new ArrayDeque<>();
 	private final ArrayDeque<String> deferredTransmitQueue = new ArrayDeque<>();
 	private final Map<String, ImageTransfer> incomingImages = new HashMap<>();
+	private final Map<String, List<String>> outgoingImagePackets = new HashMap<>();
 	private boolean imageSending;
 	private static final String RASTER_PREFIX = "ORRASTER2|";
 	private final Map<String, RasterTileTransfer> incomingRasterTiles = new HashMap<>();
@@ -170,6 +171,7 @@ public class MainActivity extends AppCompatActivity {
 	private static class ImageTransfer {
 		final String[] chunks; final String crc;
 		Runnable timeout;
+		int retryCount;
 		ImageTransfer(int total, String crc) { chunks = new String[total]; this.crc = crc; }
 		int receivedCount() { int count = 0; for (String chunk : chunks) if (chunk != null) count++; return count; }
 	}
@@ -683,6 +685,7 @@ public class MainActivity extends AppCompatActivity {
 							else if (receivedText.startsWith("ORI1|")) receiveCompactPrivateImageChunk(receivedSender, receivedText);
 							else if (receivedText.startsWith("ORMSG1|D|")) handlePrivateMessage(receivedSender, receivedText, receivedQuality);
 							else if (receivedText.startsWith("ORMSG1|A|")) handlePrivateAck(receivedSender, receivedText);
+							else if (receivedText.startsWith("ORIMGNACK1|")) handlePrivateImageNack(receivedSender, receivedText);
 							else if (receivedText.startsWith("ORIMGACK1|")) handlePrivateImageAck(receivedSender, receivedText);
 							else if (receivedText.startsWith(LOCATION_PAYLOAD_PREFIX)) displayReceivedLocation(receivedSender, receivedText);
 							else { addPartner(receivedSender); addMessage(receivedSender, getString(R.string.received), receivedText, receivedQuality); }
@@ -2021,6 +2024,7 @@ public class MainActivity extends AppCompatActivity {
 				if(wire.getBytes(StandardCharsets.US_ASCII).length>170)throw new IllegalStateException("A képcsomag túllépi a modem keretméretét.");
 				packets.add(wire);
 			}
+			outgoingImagePackets.put(id, new ArrayList<>(packets));
 			List<String> saved=loadPrivateMessages(activePrivatePartner);
 			saved.add(encodePrivateItem("O",id,PRIVATE_IMAGE_PREFIX+encoded,"sent")+"|"+System.currentTimeMillis());
 			savePrivateMessages(activePrivatePartner,saved);
@@ -2157,7 +2161,20 @@ public class MainActivity extends AppCompatActivity {
 			if (transfer.timeout != null) handler.removeCallbacks(transfer.timeout);
 			final ImageTransfer timedTransfer = transfer;
 			transfer.timeout = () -> {
-				if (incomingImages.get(key) == timedTransfer) {
+				if (incomingImages.get(key) != timedTransfer) return;
+				if (timedTransfer.retryCount < 3) {
+					timedTransfer.retryCount++;
+					// Ask the sender to replay this image. Duplicate fragments are safe:
+					// the receiver stores each fragment by sequence number.
+					transmitRawPayload("ORIMGNACK1|" + fields[1]);
+					timedTransfer.timeout = () -> {
+						if (incomingImages.get(key) == timedTransfer) {
+							incomingImages.remove(key);
+							markIncomingImageFailed(sender, fields[1], timedTransfer.receivedCount(), timedTransfer.chunks.length);
+						}
+					};
+					handler.postDelayed(timedTransfer.timeout, 20000L);
+				} else {
 					incomingImages.remove(key);
 					markIncomingImageFailed(sender, fields[1], timedTransfer.receivedCount(), timedTransfer.chunks.length);
 				}
@@ -2396,9 +2413,21 @@ public class MainActivity extends AppCompatActivity {
 		handler.postDelayed(() -> transmitRawPayload("ORMSG1|A|" + parts[3]), 1800L);
 		notifyForMessage();
 	}
+	private void handlePrivateImageNack(String sender, String wire) {
+		String[] parts=wire.split("\\|",2);
+		if(parts.length!=2||!parts[1].matches("[A-Fa-f0-9]{8}"))return;
+		List<String> retry=outgoingImagePackets.get(parts[1].toUpperCase(Locale.ROOT));
+		if(retry==null||retry.isEmpty())return;
+		// A missing fragment invalidates the whole JPEG; resend the complete small
+		// transfer so the receiver can safely rebuild it without fragment ambiguity.
+		if(imageSending){imageTransmitQueue.addAll(retry);return;}
+		imageTransmitQueue.clear();imageTransmitQueue.addAll(retry);
+		imageSending=true;stopListening();continueImageTransmission();
+	}
 	private void handlePrivateImageAck(String sender, String wire) {
 		String[] parts = wire.split("\\|", 2);
 		if (parts.length != 2 || !parts[1].matches("[A-Fa-f0-9]{8}")) return;
+		outgoingImagePackets.remove(parts[1].toUpperCase(Locale.ROOT));
 		List<String> saved = loadPrivateMessages(sender);
 		for (int i = 0; i < saved.size(); i++) {
 			String[] item = saved.get(i).split("\\|", 6);
