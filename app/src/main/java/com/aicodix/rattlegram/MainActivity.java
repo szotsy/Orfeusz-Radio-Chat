@@ -469,6 +469,14 @@ public class MainActivity extends AppCompatActivity {
 	private AudioTrack notificationTrack;
 	private AudioTrack receivedSpeechTrack;
 	private short[] receivedSpeechMonoBuffer;
+	private volatile boolean voiceRecording;
+	private volatile boolean voiceRecordStop;
+	private AudioRecord voiceRecorder;
+	private Thread voiceRecordThread;
+	private short[] voiceSamples = new short[8000 * 60];
+	private int voiceSampleCount;
+	private int microphoneGain = 4;
+	private static final int VOICE_SCRAMBLE_CARRIER_HZ = 3000;
 	private final Handler receivedSpeechVolumeHandler = new Handler(Looper.getMainLooper());
 	private int previousMediaVolume = -1;
 	private boolean mediaVolumeBoostActive;
@@ -1140,7 +1148,7 @@ public class MainActivity extends AppCompatActivity {
 		return quality == null ? "" : QUALITY_MARKER + quality + "]]";
 	}
 
-	@Override	private void startListening() {
+	private void startListening() {
 		if (audioRecord != null) {
 			try {
 				if (audioRecord.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
@@ -1156,6 +1164,145 @@ public class MainActivity extends AppCompatActivity {
 				setStatus(getString(R.string.audio_recording_error));
 			}
 		}
+	}
+
+
+	private void showMicrophoneGainSettings() {
+		LinearLayout panel = new LinearLayout(this);
+		panel.setOrientation(LinearLayout.VERTICAL);
+		panel.setPadding(24, 12, 24, 8);
+		TextView value = new TextView(this);
+		value.setText(getString(R.string.microphone_gain_value, microphoneGain));
+		value.setTextColor(getColor(R.color.white));
+		SeekBar seek = new SeekBar(this);
+		seek.setMax(6);
+		seek.setProgress(microphoneGain - 4);
+		seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+			@Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+				value.setText(getString(R.string.microphone_gain_value, progress + 4));
+			}
+			@Override public void onStartTrackingTouch(SeekBar bar) { }
+			@Override public void onStopTrackingTouch(SeekBar bar) { }
+		});
+		panel.addView(value);
+		panel.addView(seek);
+		new AlertDialog.Builder(this, R.style.Theme_AlertDialog).setTitle(R.string.microphone_gain)
+			.setView(panel).setPositiveButton(android.R.string.ok, (d, w) -> {
+				microphoneGain = seek.getProgress() + 4;
+				storeSettings();
+			}).setNegativeButton(R.string.back, (d, w) -> showInputSettingsMenu()).show();
+	}
+
+	private void startVoiceRecording() {
+		if (voiceRecording || audioRecord == null) return;
+		try {
+			stopListening();
+			voiceSamples = new short[8000 * 60];
+			voiceSampleCount = 0;
+			voiceRecordStop = false;
+			voiceRecorder = new AudioRecord(MediaRecorder.AudioSource.MIC, 8000,
+					AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 8192);
+			if (voiceRecorder.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("mic init");
+			voiceRecorder.startRecording();
+			voiceRecording = true;
+			binding.voiceRecordButton.setText(R.string.voice_recording);
+			setStatus(getString(R.string.voice_recording));
+			voiceRecordThread = new Thread(() -> {
+				short[] chunk = new short[1024];
+				long started = android.os.SystemClock.elapsedRealtime();
+				try {
+					while (!voiceRecordStop && voiceSampleCount < voiceSamples.length
+							&& android.os.SystemClock.elapsedRealtime() - started < 60000L) {
+						int n = voiceRecorder.read(chunk, 0, chunk.length, AudioRecord.READ_BLOCKING);
+						if (n > 0) {
+							int copy = Math.min(n, voiceSamples.length - voiceSampleCount);
+							for (int i = 0; i < copy; i++) {
+								int amplified = (int)(chunk[i] * Math.pow(10.0, (microphoneGain - 4) * 0.12));
+								voiceSamples[voiceSampleCount + i] = (short)Math.max(-32768, Math.min(32767, amplified));
+							}
+							voiceSampleCount += copy;
+						}
+					}
+				} catch (Exception e) { android.util.Log.w("OrfeuszVoice", "Recording stopped", e); }
+				finally {
+					try { voiceRecorder.stop(); } catch (Exception ignored) { }
+					voiceRecorder.release();
+					voiceRecorder = null;
+					voiceRecording = false;
+					handler.post(() -> {
+						binding.voiceRecordButton.setText(R.string.voice_record_button);
+						if (voiceSampleCount > 160) playVoiceMessage();
+						else { startListening(); setStatus(getString(R.string.listening)); }
+					});
+				}
+			}, "OrfeuszVoiceRecord");
+			voiceRecordThread.start();
+		} catch (Exception e) {
+			voiceRecording = false;
+			setStatus(getString(R.string.audio_recording_error));
+			startListening();
+		}
+	}
+
+	private void stopVoiceRecording() {
+		if (!voiceRecording) return;
+		voiceRecordStop = true;
+		AudioRecord recorder = voiceRecorder;
+		if (recorder != null) try { recorder.stop(); } catch (Exception ignored) { }
+	}
+
+	// Fixed 3 kHz analog voice-frequency inversion. The same transform is used
+	// on transmit and receive; it is deliberately always enabled.
+	private short[] scrambleVoice(short[] input, int count) {
+		short[] output = new short[count];
+		final int taps = 63, mid = taps / 2;
+		double[] hilbert = new double[taps];
+		for (int k = 0; k < taps; k++) {
+			int n = k - mid;
+			if (n != 0 && (Math.abs(n) & 1) == 1)
+				hilbert[k] = (2.0 / (Math.PI * n)) * (0.54 - 0.46 * Math.cos(2.0 * Math.PI * k / (taps - 1)));
+		}
+		for (int i = 0; i < count; i++) {
+			double q = 0;
+			for (int k = 0; k < taps; k++) {
+				int at = i + k - mid;
+				if (at >= 0 && at < count) q += input[at] * hilbert[k];
+			}
+			double phase = 2.0 * Math.PI * VOICE_SCRAMBLE_CARRIER_HZ * i / 8000.0;
+			double v = input[i] * Math.cos(phase) + q * Math.sin(phase);
+			output[i] = (short)Math.max(-32768, Math.min(32767, Math.round(v * 1.8)));
+		}
+		return output;
+	}
+
+	private void playVoiceMessage() {
+		stopListening();
+		final short[] scrambled = scrambleVoice(voiceSamples, voiceSampleCount);
+		new Thread(() -> {
+			AudioTrack track = null;
+			try {
+				int min = AudioTrack.getMinBufferSize(8000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+				track = new AudioTrack(AudioManager.STREAM_MUSIC, 8000, AudioFormat.CHANNEL_OUT_MONO,
+						AudioFormat.ENCODING_PCM_16BIT, Math.max(min * 2, 8192), AudioTrack.MODE_STREAM);
+				android.media.AudioDeviceInfo jack = findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, false);
+				if (jack == null) jack = findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, false);
+				if (jack == null || !track.setPreferredDevice(jack)) throw new IllegalStateException("Radio jack output unavailable");
+				track.play();
+				short[] tone = new short[8000 / 2];
+				for (int i = 0; i < tone.length; i++) {
+					double envelope = Math.min(1.0, Math.min(i / 240.0, (tone.length - i) / 240.0));
+					tone[i] = (short)(Math.sin(2.0 * Math.PI * 2500.0 * i / 8000.0) * 7000 * envelope);
+				}
+				track.write(tone, 0, tone.length, AudioTrack.WRITE_BLOCKING);
+				Thread.sleep(250L);
+				track.write(scrambled, 0, scrambled.length, AudioTrack.WRITE_BLOCKING);
+				track.stop();
+			} catch (Exception e) { android.util.Log.e("OrfeuszVoice", "Radio voice playback failed", e); }
+			finally {
+				if (track != null) { try { track.release(); } catch (Exception ignored) { } }
+				handler.post(() -> { startListening(); setStatus(getString(R.string.listening)); });
+			}
+		}, "OrfeuszVoiceTransmit").start();
 	}
 
 	private void stopListening() {
@@ -1501,6 +1648,7 @@ public class MainActivity extends AppCompatActivity {
 		edit.putInt("outputRate", outputRate);
 		edit.putInt("outputChannel", outputChannel);
 		edit.putInt("recordChannel", recordChannel);
+		edit.putInt("microphoneGain", microphoneGain);
 		edit.putInt("audioSource", audioSource);
 		edit.putInt("carrierFrequency", carrierFrequency);
 		edit.putInt("noiseSymbols", noiseSymbols);
@@ -1549,6 +1697,7 @@ public class MainActivity extends AppCompatActivity {
 			recordRate = outputRate;
 			outputChannel = pref.getInt("outputChannel", 0);
 			recordChannel = pref.getInt("recordChannel", 0);
+			microphoneGain = Math.max(4, Math.min(10, pref.getInt("microphoneGain", 4)));
 			audioSource = pref.getInt("audioSource", MediaRecorder.AudioSource.DEFAULT);
 			carrierFrequency = pref.getInt("carrierFrequency", defaultCarrierFrequency);
 			noiseSymbols = pref.getInt("noiseSymbols", defaultNoiseSymbols);
@@ -1576,6 +1725,7 @@ public class MainActivity extends AppCompatActivity {
 			recordRate = outputRate;
 			outputChannel = state.getInt("outputChannel", 0);
 			recordChannel = state.getInt("recordChannel", 0);
+			microphoneGain = Math.max(4, Math.min(10, getPreferences(Context.MODE_PRIVATE).getInt("microphoneGain", 4)));
 			audioSource = state.getInt("audioSource", MediaRecorder.AudioSource.DEFAULT);
 			carrierFrequency = state.getInt("carrierFrequency", defaultCarrierFrequency);
 			noiseSymbols = state.getInt("noiseSymbols", defaultNoiseSymbols);
@@ -1646,6 +1796,11 @@ public class MainActivity extends AppCompatActivity {
 		binding.callsignInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});
 		binding.callsignInput.setText(getPreferences(Context.MODE_PRIVATE).getString("groupChannel", ""));
 		binding.callsignLayout.setError(null);
+		binding.voiceRecordButton.setOnTouchListener((view, event) -> {
+			if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) { startVoiceRecording(); return true; }
+			if (event.getAction() == android.view.MotionEvent.ACTION_UP || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) { stopVoiceRecording(); return true; }
+			return true;
+		});
 		binding.pingButton.setOnClickListener(v -> transmitAvailability());
 		binding.partnersButton.setOnClickListener(v -> showPartnerList());
 		binding.sendLocationButton.setOnClickListener(v -> requestLocationForSharing());
@@ -2550,12 +2705,13 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void showInputSettingsMenu() {
-		String[] rows = {getString(R.string.audio_source), getString(R.string.channel)};
+		String[] rows = {getString(R.string.audio_source), getString(R.string.channel), getString(R.string.microphone_gain)};
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
 				.setTitle(R.string.input)
 				.setItems(rows, (dialog, which) -> {
 					if (which == 0) showAudioSourceSettings();
 					else if (which == 1) showInputChannelSettings();
+					else if (which == 2) showMicrophoneGainSettings();
 				}).setNegativeButton(R.string.back, (dialog, which) -> showAudioSettingsMenu()).show();
 	}	private void showOutputSettingsMenu() {
 		String[] rows = {getString(R.string.channel), getString(R.string.carrier_frequency),
@@ -2751,6 +2907,9 @@ public class MainActivity extends AppCompatActivity {
 	private boolean exitCleanupDone;
 
 	private void exitNormally() {
+		voiceRecordStop = true;
+		if (voiceRecorder != null) { try { voiceRecorder.stop(); } catch (Exception ignored) { } voiceRecorder.release(); voiceRecorder = null; }
+
 		storeSettings();
 		exitCleanupDone = true;
 		releaseAudioRecord();
