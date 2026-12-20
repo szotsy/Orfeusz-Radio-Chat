@@ -114,6 +114,28 @@
             android:scaleType="fitCenter"
             android:visibility="gone" />
 
+        <TextView
+            android:id="@+id/message_image_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/or_green"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/message_image_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="5dp"
+            android:max="100"
+            android:progress="0"
+            android:progressTint="@color/or_green"
+            android:progressBackgroundTint="@color/or_surface"
+            android:visibility="gone" />
+
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/message_text"
             android:layout_width="wrap_content"

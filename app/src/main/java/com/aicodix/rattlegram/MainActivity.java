@@ -161,6 +161,12 @@ public class MainActivity extends AppCompatActivity {
 	private final Map<String, ImageTransfer> incomingImages = new HashMap<>();
 	private final Map<String, List<String>> outgoingImagePackets = new HashMap<>();
 	private boolean imageSending;
+	private boolean imagePacketInFlight;
+	private int imageTransmitSentCount;
+	private int imageTransmitTotal;
+	private String imageTransmitId;
+	private String imageTransmitPartner;
+	private String imageTransmitEncoded;
 	// Keep the private-chat viewport anchored while the external photo picker is open.
 	private boolean imagePickerActive;
 	private int imagePickerAnchorPosition = -1;
@@ -1966,7 +1972,7 @@ public class MainActivity extends AppCompatActivity {
 		} catch (Exception launchError) {
 			imagePickerActive = false;
 			restoreImagePickerViewport();
-			android.widget.Toast.makeText(this, "A képválasztó nem indítható el.", Toast.LENGTH_LONG).show();
+			android.widget.Toast.makeText(this, "A képválasztó nem indítható el.", android.widget.Toast.LENGTH_LONG).show();
 		}
 	}
 
@@ -2060,7 +2066,13 @@ public class MainActivity extends AppCompatActivity {
 			}
 			outgoingImagePackets.put(id, new ArrayList<>(packets));
 			List<String> saved=loadPrivateMessages(activePrivatePartner);
-			saved.add(encodePrivateItem("O",id,PRIVATE_IMAGE_PREFIX+encoded,"sent")+"|"+System.currentTimeMillis());
+			imageTransmitId=id;
+			imageTransmitPartner=activePrivatePartner;
+			imageTransmitEncoded=encoded;
+			imageTransmitSentCount=0;
+			imageTransmitTotal=packets.size();
+			imagePacketInFlight=false;
+			saved.add(encodePrivateItem("O",id,PRIVATE_IMAGE_PREFIX+"TX|0|"+packets.size()+"|"+encoded,"sending")+"|"+System.currentTimeMillis());
 			savePrivateMessages(activePrivatePartner,saved);
 			imageTransmitQueue.clear();
 			imageTransmitQueue.addAll(packets);
@@ -2148,17 +2160,45 @@ public class MainActivity extends AppCompatActivity {
 	}
 	private void continueImageTransmission() {
 		if (!imageSending || audioTrack == null) return;
+		if (imagePacketInFlight) {
+			imagePacketInFlight = false;
+			imageTransmitSentCount = Math.min(imageTransmitTotal, imageTransmitSentCount + 1);
+			updateOutgoingImageProgress(false);
+		}
 		if (imageTransmitQueue.isEmpty()) {
+			updateOutgoingImageProgress(true);
 			imageSending = false;
+			imageTransmitId = null;
+			imageTransmitPartner = null;
+			imageTransmitEncoded = null;
 			if (!deferredTransmitQueue.isEmpty()) transmitRawPayload(deferredTransmitQueue.removeFirst());
 			else handler.postDelayed(this::startListening, 500L);
 			return;
 		}
 		String wire = imageTransmitQueue.removeFirst();
+		imagePacketInFlight = true;
 		byte[] data = Arrays.copyOf(wire.getBytes(StandardCharsets.US_ASCII), payload.length);
 		configureEncoder(data, callTerm(), carrierFrequency, noiseSymbols, false);
 		for (int i = 0; i < 5; i++) { produceEncoder(outputBuffer, outputChannel); audioTrack.write(outputBuffer, 0, outputBuffer.length); }
 		audioTrack.play(); setStatus(getString(R.string.transmitting));
+	}
+
+	private void updateOutgoingImageProgress(boolean completed) {
+		if (imageTransmitId == null || imageTransmitPartner == null || imageTransmitEncoded == null) return;
+		List<String> saved = loadPrivateMessages(imageTransmitPartner);
+		for (int i = 0; i < saved.size(); i++) {
+			String[] fields = saved.get(i).split("\\|", 4);
+			if (fields.length < 3 || !fields[1].equalsIgnoreCase(imageTransmitId) || !fields[0].equals("O")) continue;
+			String status = completed ? "DONE" : "TX";
+			int sent = completed ? imageTransmitTotal : imageTransmitSentCount;
+			saved.set(i, encodePrivateItem("O", imageTransmitId,
+					PRIVATE_IMAGE_PREFIX + status + "|" + sent + "|" + imageTransmitTotal + "|" + imageTransmitEncoded,
+					completed ? "sent" : "sending") + (fields.length >= 4 ? "|" + fields[3] : ""));
+			savePrivateMessages(imageTransmitPartner, saved);
+			if (activePrivatePartner != null && activePrivatePartner.equalsIgnoreCase(imageTransmitPartner))
+				handler.post(() -> refreshPrivateChat());
+			return;
+		}
 	}
 
 	private void receiveCompactPrivateImageChunk(String sender, String wire) {
@@ -2259,7 +2299,8 @@ public class MainActivity extends AppCompatActivity {
 				saved.set(i, encodePrivateItem(old[0], imageId,
 						PRIVATE_IMAGE_PENDING_PREFIX + imageId + "|" + transfer.receivedCount() + "|" + transfer.chunks.length, "receiving"));
 				savePrivateMessages(sender, saved);
-				// Do not rebuild/auto-scroll the chat for every received image fragment.
+				if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner))
+					handler.post(() -> refreshPrivateChat());
 				return;
 			}
 		}
