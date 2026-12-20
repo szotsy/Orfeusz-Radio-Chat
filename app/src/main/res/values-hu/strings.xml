@@ -172,4 +172,15 @@ A készülék tartós tárhelyére kizárólag a dekódolt szöveges üzenetek k
     <string name="image_receiving_label">Kép érkezik, ne küldjön másik üzenetet.</string>
     <string name="image_message_label">📷 Kép</string>
     <string name="image_receive_failed">A kép fogadása sikertelen. Kérd meg a küldőt az újbóli elküldésre.</string>
+
+    <string name="ai_enhance_title">Helyi AI-képjavítás – Real-ESRGAN</string>
+    <string name="ai_enhance_warning">Figyelem – AI-képjavítás. A mesterséges intelligencia a kép részleteit becsléssel egészíti ki. A javított kép eltérhet a valóságtól, ezért ne használd bizonyítékként vagy hiteles dokumentációként.</string>
+    <string name="ai_enhance_action">Kép feljavítása</string>
+    <string name="ai_enhance_busy">Már folyamatban van egy képjavítás.</string>
+    <string name="ai_enhance_working">Kép feljavítása…</string>
+    <string name="ai_enhance_result">Javított kép – az eredeti változatlan</string>
+    <string name="ai_enhance_save">Mentés a galériába</string>
+    <string name="ai_enhance_saved">A javított kép mentve: Képek/Orfeusz</string>
+    <string name="ai_enhance_save_failed">A javított kép mentése nem sikerült.</string>
+    <string name="ai_enhance_failed">A képjavítás nem sikerült: %1$s</string>
 </resources>
