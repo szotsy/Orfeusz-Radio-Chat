@@ -665,11 +665,22 @@ public class MainActivity extends AppCompatActivity {
 			boolean digitalFrame = digitalReceiveActive || modemActivity
 					|| android.os.SystemClock.elapsedRealtime() < digitalMuteUntilMs;
 			if (status == STATUS_SYNC) digitalReceiveActive = true;
-			// Apply the same level-based analogue squelch after modem decoding.
-			// Digital modem frames stay muted; PTT transmission takes priority.
-			if (!digitalFrame && !pttActive && passesVoiceSquelch(recordBuffer))
-				playReceivedSpeech(recordBuffer);
-			else {
+			// Hold every receive frame, including frames that triggered decoder
+			// processing. Never play the current frame before its modem status is known.
+			if (!digitalFrame && !pttActive) {
+				pendingVoiceFrames.addLast(Arrays.copyOf(recordBuffer, recordBuffer.length));
+				while (pendingVoiceFrames.size() > VOICE_PREROLL_FRAMES) {
+					short[] candidate = pendingVoiceFrames.removeFirst();
+					long now = android.os.SystemClock.elapsedRealtime();
+					if (!digitalReceiveActive && now >= digitalMuteUntilMs && passesVoiceSquelch(candidate))
+						playReceivedSpeech(candidate);
+					else {
+						voiceSquelchOpen = false;
+						stopReceivedSpeechPlayback();
+					}
+				}
+			} else {
+				pendingVoiceFrames.clear();
 				voiceSquelchOpen = false;
 				stopReceivedSpeechPlayback();
 			}
