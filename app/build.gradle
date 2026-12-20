@@ -70,4 +70,8 @@ android {
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.8.0'
     implementation 'com.google.android.material:material:1.14.0'
+    // Legacy TFLite Interpreter keeps Android 6 (API 23) support.
+    implementation 'org.tensorflow:tensorflow-lite:2.14.0'
+    // Optional GPU delegate; runtime falls back to CPU if unavailable.
+    implementation 'org.tensorflow:tensorflow-lite-gpu:2.14.0'
 }
