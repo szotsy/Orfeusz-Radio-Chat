@@ -1858,6 +1858,7 @@ public class MainActivity extends AppCompatActivity {
 
 	private final ExecutorService aiImageExecutor = Executors.newSingleThreadExecutor();
 	private volatile boolean aiImageProcessing;
+	private java.util.concurrent.Future<?> aiImageTask;
 
 	private void showAiEnhancePrompt(String encodedImage) {
 		new AlertDialog.Builder(this)
@@ -1880,11 +1881,11 @@ public class MainActivity extends AppCompatActivity {
 		holder.addView(progress, new android.widget.LinearLayout.LayoutParams(-1, -2));
 		final AlertDialog progressDialog = new AlertDialog.Builder(this)
 				.setTitle(R.string.ai_enhance_working).setView(holder)
-				.setNegativeButton(R.string.cancel, (d, w) -> { aiImageProcessing = false; })
+				.setNegativeButton(R.string.cancel, (d, w) -> { aiImageProcessing = false; if (aiImageTask != null) aiImageTask.cancel(true); })
 				.create();
 		progressDialog.setCancelable(false);
 		progressDialog.show();
-		aiImageExecutor.execute(() -> {
+		aiImageTask = aiImageExecutor.submit(() -> {
 			Bitmap result = null;
 			String error = null;
 			try {
