@@ -160,13 +160,4 @@
     <string name="ping_response">Ответ на пинг получен</string>
     <string name="audio_level_meter">УРОВЕНЬ ЗВУКА</string>
     <string name="receive_signal_meter">УРОВЕНЬ ПРИЁМА</string>
-    <string name="ptt_key_title">Физическая кнопка PTT</string>
-    <string name="ptt_key_prompt">Нажмите аппаратную кнопку для PTT. Удерживайте для передачи и отпустите для остановки.</string>
-    <string name="ptt_key_press_now">Нажмите нужную аппаратную кнопку.</string>
-    <string name="ptt_key_capture">Выбрать кнопку</string>
-    <string name="ptt_key_clear">Сбросить кнопку</string>
-    <string name="ptt_key_not_set">Не настроено</string>
-    <string name="ptt_key_current">Выбранная кнопка: %1$s</string>
-    <string name="ptt_key_saved">Кнопка PTT сохранена: %1$s</string>
-    <string name="ptt_key_forbidden">Кнопку завершения вызова нельзя использовать для PTT.</string>
 </resources>
