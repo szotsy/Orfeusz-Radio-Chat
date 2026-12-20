@@ -213,4 +213,5 @@ The resulting text message from the COFDMTV decoder is the only data that gets s
     <string name="ai_enhance_saved">Enhanced image saved to Pictures/Orfeusz</string>
     <string name="ai_enhance_save_failed">Could not save the enhanced image.</string>
     <string name="ai_enhance_failed">Image enhancement failed: %1$s</string>
+    <string name="image_raster_partial">Partial image: %1$d of 4 image blocks received. Gray areas are missing.</string>
 </resources>
