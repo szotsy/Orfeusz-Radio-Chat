@@ -609,9 +609,9 @@ public class MainActivity extends AppCompatActivity {
 			long receiveNow = android.os.SystemClock.elapsedRealtime();
 			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
 				updateReceiveLevel(recordBuffer);
-				// Pass genuine analogue speech only. Silence, hiss and modem-like noise
-				// stay muted, preventing the feedback that occurred with open monitoring.
-				if (!pttActive && looksLikeSpeech(recordBuffer)) playReceivedSpeech(recordBuffer);
+				// No digital modem frame is being decoded. Route the complete radio
+				// receive audio to the speaker; digital reception remains muted.
+				if (!digitalReceiveActive && !pttActive) playReceivedSpeech(recordBuffer);
 				else stopReceivedSpeechPlayback();
 				return;
 			}
@@ -629,9 +629,9 @@ public class MainActivity extends AppCompatActivity {
 			boolean digitalFrame = digitalReceiveActive || status == STATUS_SYNC
 					|| status == STATUS_DONE || status == STATUS_NOPE || status == STATUS_PING;
 			if (status == STATUS_SYNC) digitalReceiveActive = true;
-			// Keep digital modem frames muted. Only voice-like analogue frames are
-			// played; PTT transmission always takes priority over receive monitoring.
-			if (!digitalFrame && !pttActive && looksLikeSpeech(recordBuffer)) playReceivedSpeech(recordBuffer);
+			// Every non-digital radio frame is audible, without speech/VAD filtering.
+			// Digital modem frames stay muted; PTT transmission takes priority.
+			if (!digitalFrame && !pttActive) playReceivedSpeech(recordBuffer);
 			else stopReceivedSpeechPlayback();
 			updateReceiveLevel(recordBuffer);
 			switch (status) {
@@ -1280,8 +1280,8 @@ public class MainActivity extends AppCompatActivity {
 			android.widget.Toast.makeText(this, R.string.ptt_wait_digital, android.widget.Toast.LENGTH_SHORT).show();
 			return;
 		}
-		// Release the modem capture callback before opening the dedicated PTT input.
-		stopListening();
+		// Keep the jack receiver running while the dedicated phone microphone
+		// is opened for PTT. The two capture paths remain independent.
 		final int rate = outputRate > 0 ? outputRate : 8000;
 		final int minInput = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
 		final int minOutput = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -1308,7 +1308,8 @@ public class MainActivity extends AppCompatActivity {
 			// Use Orfeusz software gain and limiter for predictable microphone level.
 			// Device AGC is intentionally not enabled because it varies by manufacturer.
 			android.media.AudioDeviceInfo builtInMic = findAudioDevice(android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC, true);
-			if (builtInMic != null) recorder.setPreferredDevice(builtInMic);
+			if (builtInMic == null || !recorder.setPreferredDevice(builtInMic))
+				throw new IllegalStateException("Built-in microphone route unavailable");
 			android.media.AudioAttributes attributes = new android.media.AudioAttributes.Builder()
 					.setUsage(android.media.AudioAttributes.USAGE_MEDIA)
 					.setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build();
