@@ -405,8 +405,8 @@ public class MainActivity extends AppCompatActivity {
 			text.setMaxWidth(maxBubbleWidth);
 			String clock = timestamp.length() >= 16 ? timestamp.substring(11, 16) : "";
 			if (gpsSenderView != null && locationMessage) gpsSenderView.setText(sender + (clock.isEmpty() ? "" : "  •  " + clock));
-			String metaText = locationMessage ? (sender + "  •  " + clock) :
-				(outgoing ? clock : (clock.isEmpty() ? sender : clock + "  •  " + sender));
+			String metaText = locationMessage ? (sender + (clock.isEmpty() ? "" : "  •  " + clock)) :
+				(sender + (clock.isEmpty() ? "" : "  •  " + clock));
 			if (messageQuality != null && (messageQuality.equals("G") || messageQuality.equals("Y") || messageQuality.equals("R"))) {
 				android.text.SpannableString headerText = new android.text.SpannableString(metaText + "  ●");
 				int dotColor = messageQuality.equals("G") ? Color.rgb(76, 220, 95)
@@ -1582,7 +1582,10 @@ public class MainActivity extends AppCompatActivity {
 		android.view.GestureDetector chatSwipe = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
 			@Override public boolean onFling(android.view.MotionEvent e1, android.view.MotionEvent e2, float vx, float vy) {
 				float dx = e2.getX() - e1.getX();
-				if (Math.abs(dx) < 100 || Math.abs(e2.getY() - e1.getY()) > Math.abs(dx)) return false;
+				float dy = e2.getY() - e1.getY();
+				// Avoid changing conversations during ordinary vertical list scrolling.
+				// Require a deliberate horizontal swipe with a strong distance and velocity.
+				if (Math.abs(dx) < 180 || Math.abs(dx) < Math.abs(dy) * 1.8f || Math.abs(vx) < 900f) return false;
 				if (dx < 0) {
 					if (activePrivatePartner == null) {
 						String next = lastPrivatePartner;
@@ -2475,7 +2478,6 @@ public class MainActivity extends AppCompatActivity {
 		String savedPrivateChannel = getPreferences(Context.MODE_PRIVATE).getString("privateChannel_" + activePrivatePartner, "");
 		privateChannelInput.setText(savedPrivateChannel);
 		if (savedPrivateChannel.trim().isEmpty()) showPrivateChannelDialog(activePrivatePartner);
-		else showPrivateReturnChannelDialog(activePrivatePartner, savedPrivateChannel);
 		binding.callsignLayout.setVisibility(View.GONE);
 		LinearLayout root = (LinearLayout) binding.getRoot();
 		if (privateHeader.getParent() == null) root.addView(privateHeader, 1);
@@ -2619,7 +2621,9 @@ public class MainActivity extends AppCompatActivity {
 				previousDate = itemDate;
 			}
 			String sender = parts[0].equals("O") ? (callSign == null ? "" : callSign.trim()) : activePrivatePartner;
-			String entry = getString(R.string.title_message, "", sender,
+			String sentTime = "";
+			try { if (parts.length >= 5) sentTime = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(Long.parseLong(parts[4]))); } catch (Exception ignored) { }
+			String entry = getString(R.string.title_message, sentTime, sender,
 					parts[0].equals("O") ? getString(R.string.transmitted) : getString(R.string.received), decodePrivateBody(item));
 			String quality = parts.length >= 6 ? parts[5] : null;
 			privateDisplayMessages.add((parts[0].equals("O") ? OUTGOING_MARKER + (parts.length >= 4 && parts[3].equals("delivered") ? DELIVERED_MARKER : "") : "")
@@ -2971,7 +2975,14 @@ public class MainActivity extends AppCompatActivity {
 			saved.removeIf(item -> privateItemDate(item).equals(today));
 			savePrivateMessages(partner, saved);
 		}
-		if (activePrivatePartner != null) refreshPrivateChat();
+		for (String partner : new ArrayList<>(partners)) {
+			if (loadPrivateMessages(partner).isEmpty()) partners.remove(partner);
+		}
+		conversationPrefs().edit().putStringSet("or_partners", new LinkedHashSet<>(partners)).apply();
+		if (activePrivatePartner != null) {
+			if (!partners.contains(activePrivatePartner)) closePrivateChat();
+			else refreshPrivateChat();
+		}
 	}
 	private void deleteAllConversations() {
 		messages.clear();
