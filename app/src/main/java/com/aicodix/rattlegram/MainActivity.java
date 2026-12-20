@@ -711,8 +711,12 @@ public class MainActivity extends AppCompatActivity {
 		double low = goertzelAmplitude(mono, count, 1750.0, recordRate);
 		double high = goertzelAmplitude(mono, count, 2250.0, recordRate);
 		double threshold = Math.max(100.0, rms * 0.065);
+		// Also recognize the dedicated 2500 Hz PTT wake beep. This lets the
+		// receiving phone open its speaker before the dual-tone voice marker arrives.
+		double wake = goertzelAmplitude(mono, count, 2500.0, recordRate);
+		if (wake > Math.max(140.0, rms * 0.12)) return true;
 		if (low <= threshold || high <= threshold) return false;
-		// The transmitted pilot uses equal-level tones; reject isolated spectral peaks.
+		// The transmitted voice pilot uses equal-level tones; reject isolated peaks.
 		double toneBalance = low / high;
 		return toneBalance >= 0.5 && toneBalance <= 2.0;
 	}
