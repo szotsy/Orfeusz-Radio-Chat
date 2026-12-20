@@ -77,6 +77,8 @@ import android.view.inputmethod.EditorInfo;
 import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.ImageDecoder;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
@@ -158,6 +160,13 @@ public class MainActivity extends AppCompatActivity {
 	private final ArrayDeque<String> deferredTransmitQueue = new ArrayDeque<>();
 	private final Map<String, ImageTransfer> incomingImages = new HashMap<>();
 	private boolean imageSending;
+	private static final String RASTER_PREFIX = "ORRASTER2|";
+	private final Map<String, RasterTileTransfer> incomingRasterTiles = new HashMap<>();
+	private static class RasterTileTransfer {
+		final int width,height,tile,total; final String crc; final String[] fragments; Runnable timeout;
+		RasterTileTransfer(int w,int h,int t,int n,String c){width=w;height=h;tile=t;total=n;crc=c;fragments=new String[n];}
+	}
+
 	private static class ImageTransfer {
 		final String[] chunks; final String crc;
 		Runnable timeout;
@@ -319,12 +328,23 @@ public class MainActivity extends AppCompatActivity {
 			ImageView messageImage = row.findViewById(R.id.message_image);
 			boolean imagePending = body.startsWith(PRIVATE_IMAGE_PENDING_PREFIX);
 			boolean imageFailed = body.startsWith(PRIVATE_IMAGE_FAILED_PREFIX);
-			boolean imageMessage = body.startsWith(PRIVATE_IMAGE_PREFIX);
+			boolean rasterMessage = body.startsWith(RASTER_PREFIX);
+			boolean imageMessage = body.startsWith(PRIVATE_IMAGE_PREFIX) || rasterMessage;
 			boolean imageDecodeFailed = false;
 			if (messageImage != null) {
-				if (imageMessage) { try { byte[] bytes = android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()), android.util.Base64.DEFAULT); Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length); if (bmp == null) throw new IllegalArgumentException("Invalid image"); messageImage.setImageBitmap(bmp); android.util.DisplayMetrics metrics = getResources().getDisplayMetrics(); int screenWidth = getResources().getDisplayMetrics().widthPixels; int maxWidth = Math.min((int) (320 * metrics.density), (int) (screenWidth * 0.70f) - (int) (28 * metrics.density)); int maxHeight = (int) (480 * metrics.density); float scale = Math.min(3.0f, Math.min((float) Math.max(1, maxWidth) / bmp.getWidth(), (float) maxHeight / bmp.getHeight())); android.widget.LinearLayout.LayoutParams imageParams = new android.widget.LinearLayout.LayoutParams(Math.max(1, Math.round(bmp.getWidth() * scale)), Math.max(1, Math.round(bmp.getHeight() * scale))); imageParams.topMargin = (int) (4 * metrics.density); messageImage.setLayoutParams(imageParams); messageImage.setVisibility(View.VISIBLE); final String aiImageData = body.substring(PRIVATE_IMAGE_PREFIX.length()); messageImage.setOnLongClickListener(v -> { showAiEnhancePrompt(aiImageData); return true; }); } catch (Exception ignored) { imageDecodeFailed = true; messageImage.setVisibility(View.GONE); } }
+				if (imageMessage) { try {
+					Bitmap bmp;
+					if(rasterMessage){
+						String[] rp=body.split("\\|",7);if(rp.length!=7)throw new IllegalArgumentException("Bad raster");
+						bmp=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);Canvas canvas=new Canvas(bmp);canvas.drawColor(Color.rgb(105,105,105));Paint pp=new Paint(Paint.FILTER_BITMAP_FLAG);
+						for(int ti=0;ti<4;ti++)if(!rp[ti+3].equals("-")){byte[] tb=android.util.Base64.decode(rp[ti+3],android.util.Base64.DEFAULT);Bitmap part=BitmapFactory.decodeByteArray(tb,0,tb.length);if(part!=null){canvas.drawBitmap(part,null,new android.graphics.Rect((ti%2)*160,(ti/2)*160,(ti%2+1)*160,(ti/2+1)*160),pp);part.recycle();}}
+					}else{byte[] bytes=android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()),android.util.Base64.DEFAULT);bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bmp==null)throw new IllegalArgumentException("Invalid image");}
+					messageImage.setImageBitmap(bmp);android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();int sw=metrics.widthPixels;float scale=Math.min(3f,Math.min((float)Math.min((int)(320*metrics.density), (int)(sw*.70f)-(int)(28*metrics.density))/bmp.getWidth(),(float)(480*metrics.density)/bmp.getHeight()));
+					android.widget.LinearLayout.LayoutParams ip=new android.widget.LinearLayout.LayoutParams(Math.max(1,Math.round(bmp.getWidth()*scale)),Math.max(1,Math.round(bmp.getHeight()*scale)));ip.topMargin=(int)(4*metrics.density);messageImage.setLayoutParams(ip);messageImage.setVisibility(View.VISIBLE);
+				} catch(Exception ignored){imageDecodeFailed=true;messageImage.setVisibility(View.GONE);} }
 				else { messageImage.setImageDrawable(null); messageImage.setVisibility(View.GONE); }
 			}
+			if (rasterMessage) { String[] rp=body.split("\\|",7); int got=0; if(rp.length==7)for(int ri=3;ri<7;ri++)if(!rp[ri].equals("-"))got++; body=got==4?"":getString(R.string.image_raster_partial,got); }
 			if (imagePending) {
 				String[] progress = body.split("\\|");
 				body = progress.length >= 4 ? getString(R.string.image_receiving_progress, progress[2], progress[3]) : getString(R.string.image_receiving_label);
@@ -333,7 +353,7 @@ public class MainActivity extends AppCompatActivity {
 				String[] progress = body.split("\\|");
 				body = progress.length >= 4 ? getString(R.string.image_receive_failed_progress, progress[2], progress[3]) : getString(R.string.image_receive_failed);
 			}
-			if (imageMessage && !imageDecodeFailed) body = "";
+			if (imageMessage && !imageDecodeFailed && (!rasterMessage || body.isEmpty())) body = "";
 			if (locationMessage) body = getString(outgoing ? R.string.location_sent : R.string.location_shared);
 			if (info.equals(getString(R.string.sent_ping)) || info.equals(getString(R.string.preamble_ping)))
 				body = getString(R.string.ping);
@@ -1959,74 +1979,106 @@ public class MainActivity extends AppCompatActivity {
 		}
 	}
 
+
 	private void sendSelectedImage(Uri uri) {
-		if (activePrivatePartner == null || !ensureCallSign()) return;
+		if(activePrivatePartner==null||!ensureCallSign())return;
 		try {
-			// MIUI providers may expose one-shot/non-seekable streams. Read once and decode from stable bytes.
 			byte[] original;
-			try (InputStream stream = getContentResolver().openInputStream(uri); ByteArrayOutputStream copy = new ByteArrayOutputStream()) {
-				if (stream == null) throw new IllegalArgumentException("Image stream unavailable");
-				byte[] buffer = new byte[16384]; int count;
-				while ((count = stream.read(buffer)) != -1) copy.write(buffer, 0, count);
-				original = copy.toByteArray();
+			try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+				if(in==null)throw new IllegalArgumentException("Image stream unavailable");
+				byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);original=out.toByteArray();
 			}
-			if (original.length == 0) throw new IllegalArgumentException("Empty image");
-			Bitmap source;
-			if (Build.VERSION.SDK_INT >= 28) {
-				// ImageDecoder supports modern Xiaomi camera formats (including HEIF/HEIC)
-				// that may not be decoded reliably by BitmapFactory on all vendor builds.
-				ImageDecoder.Source imageSource = ImageDecoder.createSource(ByteBuffer.wrap(original));
-				source = ImageDecoder.decodeBitmap(imageSource, (decoder, info, src) -> {
-					int w = info.getSize().getWidth(), h = info.getSize().getHeight();
-					int sample = 1;
-					while (w / sample > 1280 || h / sample > 960) sample *= 2;
-					decoder.setTargetSampleSize(sample);
-					// Radio-image compression uses Bitmap.compress(); force a CPU bitmap
-					// because ImageDecoder may otherwise return a hardware-only bitmap.
-					decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-				});
-			} else {
-				BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true;
-				BitmapFactory.decodeByteArray(original, 0, original.length, bounds);
-				if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IllegalArgumentException("Unsupported image");
-				int sample = 1;
-				while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 960) sample *= 2;
-				BitmapFactory.Options options = new BitmapFactory.Options(); options.inSampleSize = sample;
-				source = BitmapFactory.decodeByteArray(original, 0, original.length, options);
+			Bitmap src;
+			if(Build.VERSION.SDK_INT>=28){
+				ImageDecoder.Source is=ImageDecoder.createSource(ByteBuffer.wrap(original));
+				src=ImageDecoder.decodeBitmap(is,(d,info,u)->{int sample=1;while(info.getSize().getWidth()/sample>640||info.getSize().getHeight()/sample>640)sample*=2;d.setTargetSampleSize(sample);d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);});
+			}else{
+				BitmapFactory.Options bo=new BitmapFactory.Options();bo.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(original,0,original.length,bo);
+				if(bo.outWidth<=0||bo.outHeight<=0)throw new IllegalArgumentException("Unsupported image");
+				BitmapFactory.Options o=new BitmapFactory.Options();while(bo.outWidth/o.inSampleSize>640||bo.outHeight/o.inSampleSize>640)o.inSampleSize*=2;
+				src=BitmapFactory.decodeByteArray(original,0,original.length,o);
 			}
-			if (source == null) throw new IllegalArgumentException("Invalid image");
-			byte[] jpeg;
-			try { jpeg = compressRadioImage(source); } finally { source.recycle(); }
-			if (jpeg.length > 1600) throw new IllegalStateException("Image too large");
-			String encoded = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
-			String imageId = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
-			CRC32 crc = new CRC32(); crc.update(jpeg);
-			String crcText = String.format(Locale.US, "%08X", crc.getValue());
-			List<String> packets = new ArrayList<>();
-			int chunkChars = 108; // Keeps each complete modem frame within 170 bytes.
-			int total = (encoded.length() + chunkChars - 1) / chunkChars;
-			if (total > 24) throw new IllegalStateException("Image exceeds radio transfer limit");
-			for (int index = 0; index < total; index++) {
-				String chunk = encoded.substring(index * chunkChars, Math.min(encoded.length(), (index + 1) * chunkChars));
-				String body = String.format(Locale.US, "ORIMG1|%s|%02d|%02d|%s|%s", imageId, index, total, crcText, chunk);
-				String messageId = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-				String wire = "ORMSG1|D|" + activePrivatePartner + "|" + messageId + "|" + body;
-				if (wire.getBytes(StandardCharsets.US_ASCII).length > 170) throw new IllegalStateException("Image packet too large");
-				packets.add(wire);
+			if(src==null)throw new IllegalArgumentException("Invalid image");
+			List<byte[]> tiles;try{tiles=compressRasterTiles(src);}finally{src.recycle();}
+			String id=UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase(Locale.ROOT);
+			List<String> packets=new ArrayList<>();
+			for(int t=0;t<4;t++){
+				byte[] tile=tiles.get(t);CRC32 crc=new CRC32();crc.update(tile);String crcText=String.format(Locale.US,"%08X",crc.getValue());
+				String enc=android.util.Base64.encodeToString(tile,android.util.Base64.NO_WRAP);int chunk=64,total=(enc.length()+chunk-1)/chunk;
+				for(int f=0;f<total;f++){
+					String data=enc.substring(f*chunk,Math.min(enc.length(),(f+1)*chunk));
+					String body=String.format(Locale.US,"ORIMG2|%s|320|320|%d|%02d|%02d|%s|%s",id,t,f,total,crcText,data);
+					String mid=UUID.randomUUID().toString().replace("-","").substring(0,8);
+					String wire="ORMSG1|D|"+activePrivatePartner+"|"+mid+"|"+body;
+					if(wire.getBytes(StandardCharsets.US_ASCII).length>170)throw new IllegalStateException("Raster packet exceeds modem frame");
+					packets.add(wire);
+				}
 			}
-			List<String> saved = loadPrivateMessages(activePrivatePartner);
-			String imageBody = PRIVATE_IMAGE_PREFIX + android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
-			saved.add(encodePrivateItem("O", imageId, imageBody, "sent") + "|" + System.currentTimeMillis());
-			savePrivateMessages(activePrivatePartner, saved); refreshPrivateChat();
-			imageTransmitQueue.clear(); imageTransmitQueue.addAll(packets);
-			imageSending = true; stopListening(); continueImageTransmission();
-			android.widget.Toast.makeText(this, getString(R.string.image_sending, jpeg.length, packets.size()), android.widget.Toast.LENGTH_LONG).show();
-		} catch (Exception e) {
-			android.util.Log.e("OrfeuszImage", "Selected image could not be prepared: " + uri, e);
-			String reason = e.getMessage();
-			if (reason == null || reason.trim().isEmpty()) reason = e.getClass().getSimpleName();
-			android.widget.Toast.makeText(this, "A kép rádiós előkészítése sikertelen: " + reason, android.widget.Toast.LENGTH_LONG).show();
-		}
+			String body=RASTER_PREFIX+"320|320|-|-|-|-";
+			List<String> saved=loadPrivateMessages(activePrivatePartner);saved.add(encodePrivateItem("O",id,body,"sent")+"|"+System.currentTimeMillis());
+			savePrivateMessages(activePrivatePartner,saved);refreshPrivateChat();imageTransmitQueue.clear();imageTransmitQueue.addAll(packets);
+			imageSending=true;stopListening();continueImageTransmission();
+			android.widget.Toast.makeText(this,getString(R.string.image_sending,tiles.stream().mapToInt(x->x.length).sum(),packets.size()),android.widget.Toast.LENGTH_LONG).show();
+		}catch(Exception ex){android.util.Log.e("OrfeuszImage","Raster preparation failed",ex);String why=ex.getMessage()==null?ex.getClass().getSimpleName():ex.getMessage();android.widget.Toast.makeText(this,"A kép rádiós előkészítése sikertelen: "+why,android.widget.Toast.LENGTH_LONG).show();}
+	}
+
+	// A fixed 320x320 canvas preserves aspect ratio; unused borders are intentionally gray.
+	// Four independently JPEG-encoded quadrants allow partial reconstruction after packet loss.
+	private List<byte[]> compressRasterTiles(Bitmap source)throws Exception{
+		Bitmap canvas=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);Canvas c=new Canvas(canvas);c.drawColor(Color.rgb(105,105,105));
+		float scale=Math.min(320f/source.getWidth(),320f/source.getHeight());int w=Math.max(1,Math.round(source.getWidth()*scale)),h=Math.max(1,Math.round(source.getHeight()*scale));
+		Bitmap fitted=Bitmap.createScaledBitmap(source,w,h,true);Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);c.drawBitmap(fitted,(320-w)/2f,(320-h)/2f,paint);fitted.recycle();
+		try{
+			for(int pass=0;pass<12;pass++){
+				List<byte[]> list=new ArrayList<>();boolean all=true;
+				for(int t=0;t<4;t++){
+					Bitmap part=Bitmap.createBitmap(canvas,(t%2)*160,(t/2)*160,160,160);ByteArrayOutputStream out=new ByteArrayOutputStream();boolean ok=false;
+					for(int q:new int[]{55,45,35,25,18,12}){out.reset();part.compress(Bitmap.CompressFormat.JPEG,q,out);if(out.size()<=400){ok=true;break;}}
+					part.recycle();list.add(out.toByteArray());if(!ok)all=false;
+				}
+				if(all)return list;
+				Bitmap smaller=Bitmap.createScaledBitmap(canvas,256,256,true);canvas.recycle();canvas=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);c=new Canvas(canvas);c.drawColor(Color.rgb(105,105,105));c.drawBitmap(smaller,null,new android.graphics.Rect(0,0,320,320),paint);smaller.recycle();
+			}
+			throw new IllegalStateException("Could not compress raster tiles for radio");
+		}finally{if(!canvas.isRecycled())canvas.recycle();}
+	}
+
+	private void receiveRasterTile(String sender,String wire){
+		String[] f=wire.split("\\|",9);
+		if(f.length!=9||!f[1].matches("[A-Fa-f0-9]{8}")||!f[2].matches("\\d{3}")||!f[3].matches("\\d{3}")||!f[4].matches("[0-3]")||!f[5].matches("\\d{2}")||!f[6].matches("\\d{2}")||!f[7].matches("[A-Fa-f0-9]{8}"))return;
+		try{
+			int w=Integer.parseInt(f[2]),h=Integer.parseInt(f[3]),tile=Integer.parseInt(f[4]),seq=Integer.parseInt(f[5]),total=Integer.parseInt(f[6]);
+			if(w!=320||h!=320||total<1||total>16||seq>=total||f[8].length()>64)return;
+			String id=f[1],key=sender.toUpperCase(Locale.ROOT)+":"+id+":"+tile;RasterTileTransfer tr=incomingRasterTiles.get(key);
+			if(tr==null){if(incomingRasterTiles.size()>=8)return;tr=new RasterTileTransfer(w,h,tile,total,f[7]);incomingRasterTiles.put(key,tr);ensureRasterMessage(sender,id);}
+			if(tr.total!=total||!tr.crc.equalsIgnoreCase(f[7]))return;tr.fragments[seq]=f[8];
+			if(tr.timeout!=null)handler.removeCallbacks(tr.timeout);final RasterTileTransfer timed=tr;
+			tr.timeout=()->{if(incomingRasterTiles.get(key)==timed){incomingRasterTiles.remove(key);updateRasterStatus(sender,id);}};handler.postDelayed(tr.timeout,20000L);
+			for(String part:tr.fragments)if(part==null)return;StringBuilder joined=new StringBuilder();for(String part:tr.fragments)joined.append(part);
+			byte[] jpg=android.util.Base64.decode(joined.toString(),android.util.Base64.DEFAULT);CRC32 crc=new CRC32();crc.update(jpg);
+			if(jpg.length<20||jpg.length>400||!String.format(Locale.US,"%08X",crc.getValue()).equalsIgnoreCase(tr.crc))throw new IllegalArgumentException("Tile CRC mismatch");
+			Bitmap decoded=BitmapFactory.decodeByteArray(jpg,0,jpg.length);if(decoded==null)throw new IllegalArgumentException("Invalid JPEG tile");decoded.recycle();
+			incomingRasterTiles.remove(key);storeRasterTile(sender,id,tile,android.util.Base64.encodeToString(jpg,android.util.Base64.NO_WRAP));updateRasterStatus(sender,id);
+		}catch(Exception ex){android.util.Log.w("OrfeuszImage","Rejected raster tile",ex);}
+	}
+	private void ensureRasterMessage(String sender,String id){
+		List<String> saved=loadPrivateMessages(sender);for(String item:saved){String[] old=item.split("\\|",4);if(old.length>1&&old[1].equalsIgnoreCase(id))return;}
+		saved.add(encodePrivateItem("I",id,RASTER_PREFIX+"320|320|-|-|-|-","receiving"));savePrivateMessages(sender,saved);
+		if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat();notifyForMessage();
+	}
+	private void storeRasterTile(String sender,String id,int tile,String encoded){
+		List<String> saved=loadPrivateMessages(sender);
+		for(int i=0;i<saved.size();i++){String[] old=saved.get(i).split("\\|",4);if(old.length<3||!old[1].equalsIgnoreCase(id))continue;
+			String[] p=decodePrivateBody(saved.get(i)).split("\\|",7);if(p.length!=7||!p[0].equals("ORRASTER2"))return;p[tile+3]=encoded;
+			saved.set(i,encodePrivateItem(old[0],id,String.join("|",p),"receiving"));savePrivateMessages(sender,saved);
+			if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat();return;}
+	}
+	private void updateRasterStatus(String sender,String id){
+		List<String> saved=loadPrivateMessages(sender);
+		for(int i=0;i<saved.size();i++){String[] old=saved.get(i).split("\\|",4);if(old.length<3||!old[1].equalsIgnoreCase(id))continue;
+			String body=decodePrivateBody(saved.get(i));if(!body.startsWith(RASTER_PREFIX))return;String[] p=body.split("\\|",7);int count=0;for(int n=3;n<7;n++)if(!p[n].equals("-"))count++;
+			saved.set(i,encodePrivateItem(old[0],id,body,count==4?"received":"partial"));savePrivateMessages(sender,saved);
+			if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat();return;}
 	}
 
 	private byte[] compressRadioImage(Bitmap source) throws Exception {
@@ -2276,6 +2328,7 @@ public class MainActivity extends AppCompatActivity {
 	private void handlePrivateMessage(String sender, String wire, String receivedQuality) {
 		String[] parts = wire.split("\\|", 5);
 		if (parts.length != 5 || !parts[2].equalsIgnoreCase(callSign) || parts[3].isEmpty()) return;
+		if (parts[4].startsWith("ORIMG2|")) { receiveRasterTile(sender, parts[4]); return; }
 		if (parts[4].startsWith("ORIMG1|")) { receivePrivateImageChunk(sender, parts[4]); return; }
 		if ("ORCTRL1|RESEND|P".equals(parts[4])) {
 			handler.postDelayed(() -> {
