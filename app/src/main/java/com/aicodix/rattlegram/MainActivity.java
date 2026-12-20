@@ -1773,7 +1773,7 @@ public class MainActivity extends AppCompatActivity {
 			if (source == null) throw new IllegalArgumentException("Invalid image");
 			byte[] jpeg;
 			try { jpeg = compressRadioImage(source); } finally { source.recycle(); }
-			if (jpeg.length > 1900) throw new IllegalStateException("Image too large");
+			if (jpeg.length > 1600) throw new IllegalStateException("Image too large");
 			String encoded = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
 			String imageId = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
 			CRC32 crc = new CRC32(); crc.update(jpeg);
@@ -1812,7 +1812,7 @@ public class MainActivity extends AppCompatActivity {
 				for (int quality : new int[]{78, 72, 66, 60, 54, 48, 42, 36, 30}) {
 					ByteArrayOutputStream out = new ByteArrayOutputStream();
 					scaled.compress(Bitmap.CompressFormat.JPEG, quality, out);
-					byte[] bytes = out.toByteArray(); if (bytes.length <= 1900) return bytes;
+					byte[] bytes = out.toByteArray(); if (bytes.length <= 1600) return bytes;
 				}
 				if (width <= 128 || height <= 96) break;
 				int nextW = Math.max(128, (int)(width * 0.88f)), nextH = Math.max(96, (int)(height * 0.88f));
@@ -1821,7 +1821,7 @@ public class MainActivity extends AppCompatActivity {
 			}
 			ByteArrayOutputStream out = new ByteArrayOutputStream(); scaled.compress(Bitmap.CompressFormat.JPEG, 28, out);
 			byte[] result = out.toByteArray();
-			if (result.length > 1900) throw new IllegalStateException("Unable to fit image into radio transfer");
+			if (result.length > 1600) throw new IllegalStateException("Unable to fit image into radio transfer");
 			return result;
 		} finally { if (!scaled.isRecycled()) scaled.recycle(); }
 	}
