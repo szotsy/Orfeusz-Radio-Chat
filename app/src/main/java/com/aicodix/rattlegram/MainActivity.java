@@ -1954,24 +1954,53 @@ public class MainActivity extends AppCompatActivity {
 	private volatile boolean aiImageProcessing;
 	private java.util.concurrent.Future<?> aiImageTask;
 
+	private Bitmap decodeSelectedImage(Uri uri) throws Exception {
+		Exception decoderError = null;
+		if (Build.VERSION.SDK_INT >= 28) {
+			try {
+				ImageDecoder.Source imageSource = ImageDecoder.createSource(getContentResolver(), uri);
+				return ImageDecoder.decodeBitmap(imageSource, (decoder, info, source) -> {
+					int width = info.getSize().getWidth();
+					int height = info.getSize().getHeight();
+					int sample = 1;
+					while (width / sample > 640 || height / sample > 640) sample *= 2;
+					decoder.setTargetSampleSize(sample);
+					decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+				});
+			} catch (Exception ex) {
+				decoderError = ex;
+				android.util.Log.w("OrfeuszImage", "ImageDecoder failed; trying sampled BitmapFactory decode", ex);
+			}
+		}
+
+		BitmapFactory.Options bounds = new BitmapFactory.Options();
+		bounds.inJustDecodeBounds = true;
+		try (InputStream input = getContentResolver().openInputStream(uri)) {
+			if (input == null) throw new IllegalArgumentException("A kiválasztott kép nem olvasható.");
+			BitmapFactory.decodeStream(input, null, bounds);
+		}
+		if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+			if (decoderError != null) throw new IllegalArgumentException("Az Android nem tudta dekódolni ezt a képformátumot.", decoderError);
+			throw new IllegalArgumentException("A kiválasztott fájl nem támogatott kép.");
+		}
+		BitmapFactory.Options options = new BitmapFactory.Options();
+		options.inSampleSize = 1;
+		while (bounds.outWidth / options.inSampleSize > 640 || bounds.outHeight / options.inSampleSize > 640)
+			options.inSampleSize *= 2;
+		options.inPreferredConfig = Bitmap.Config.RGB_565;
+		options.inDither = true;
+		try (InputStream input = getContentResolver().openInputStream(uri)) {
+			if (input == null) throw new IllegalArgumentException("A kiválasztott kép nem olvasható.");
+			Bitmap decoded = BitmapFactory.decodeStream(input, null, options);
+			if (decoded == null) throw new IllegalArgumentException("A kép dekódolása nem sikerült.", decoderError);
+			return decoded;
+		}
+	}
+
 	private void sendSelectedImage(Uri uri) {
 		if(activePrivatePartner==null||!ensureCallSign())return;
 		try {
-			byte[] original;
-			try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){
-				if(in==null)throw new IllegalArgumentException("Image stream unavailable");
-				byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);original=out.toByteArray();
-			}
-			Bitmap src;
-			if(Build.VERSION.SDK_INT>=28){
-				ImageDecoder.Source is=ImageDecoder.createSource(ByteBuffer.wrap(original));
-				src=ImageDecoder.decodeBitmap(is,(d,info,u)->{int sample=1;while(info.getSize().getWidth()/sample>640||info.getSize().getHeight()/sample>640)sample*=2;d.setTargetSampleSize(sample);d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);});
-			}else{
-				BitmapFactory.Options bo=new BitmapFactory.Options();bo.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(original,0,original.length,bo);
-				if(bo.outWidth<=0||bo.outHeight<=0)throw new IllegalArgumentException("Unsupported image");
-				BitmapFactory.Options o=new BitmapFactory.Options();while(bo.outWidth/o.inSampleSize>640||bo.outHeight/o.inSampleSize>640)o.inSampleSize*=2;
-				src=BitmapFactory.decodeByteArray(original,0,original.length,o);
-			}
+			Bitmap src = decodeSelectedImage(uri);
 			if(src==null)throw new IllegalArgumentException("Invalid image");
 			List<byte[]> tiles;try{tiles=compressRasterTiles(src);}finally{src.recycle();}
 			String id=UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase(Locale.ROOT);
