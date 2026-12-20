@@ -609,8 +609,9 @@ public class MainActivity extends AppCompatActivity {
 			long receiveNow = android.os.SystemClock.elapsedRealtime();
 			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
 				updateReceiveLevel(recordBuffer);
-				if (!pttActive) playReceivedSpeech(recordBuffer);
-				else stopReceivedSpeechPlayback();
+				// The capture input is the radio/headset line. Never monitor it through
+				// the phone loudspeaker: that creates an acoustic/electrical feedback loop.
+				stopReceivedSpeechPlayback();
 				return;
 			}
 			int status = processDecoder();
@@ -627,8 +628,9 @@ public class MainActivity extends AppCompatActivity {
 			boolean digitalFrame = digitalReceiveActive || status == STATUS_SYNC
 					|| status == STATUS_DONE || status == STATUS_NOPE || status == STATUS_PING;
 			if (status == STATUS_SYNC) digitalReceiveActive = true;
-			if (!digitalFrame && !pttActive) playReceivedSpeech(recordBuffer);
-			else stopReceivedSpeechPlayback();
+			// Do not route live radio input back to the phone loudspeaker.
+			// Digital decoding continues normally; received message alerts remain separate.
+			stopReceivedSpeechPlayback();
 			updateReceiveLevel(recordBuffer);
 			switch (status) {
 				case STATUS_OKAY:
