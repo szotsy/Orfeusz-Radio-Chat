@@ -1977,8 +1977,10 @@ public class MainActivity extends AppCompatActivity {
 			// Allow larger JPEG tiles so detailed photos remain recognizable.
 			// Each tile is still split into 64-character radio fragments, keeping
 			// every modem frame below the 170-byte payload limit.
-			final int maxTileBytes=900;
-			for(int pass=0,inner=320;pass<9;pass++){
+			// Stay within the receiver's 16-fragment limit (64 Base64 chars each),
+			// while allowing a useful increase over the original 400-byte ceiling.
+			final int maxTileBytes=700;
+			for(int pass=0,inner=320;pass<12;pass++){
 				List<byte[]> list=new ArrayList<>();boolean all=true;
 				for(int t=0;t<4;t++){
 					Bitmap part=Bitmap.createBitmap(canvas,(t%2)*160,(t/2)*160,160,160);ByteArrayOutputStream out=new ByteArrayOutputStream();boolean ok=false;
@@ -1986,7 +1988,7 @@ public class MainActivity extends AppCompatActivity {
 					part.recycle();list.add(out.toByteArray());if(!ok)all=false;
 				}
 				if(all)return list;
-				inner=Math.max(160,Math.round(inner*0.92f)); Bitmap smaller=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565); Canvas nc=new Canvas(smaller); nc.drawColor(Color.rgb(105,105,105)); nc.drawBitmap(canvas,null,new android.graphics.Rect((320-inner)/2,(320-inner)/2,(320+inner)/2,(320+inner)/2),paint); canvas.recycle(); canvas=smaller; c=nc;
+				inner=Math.max(96,Math.round(inner*0.82f)); Bitmap smaller=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565); Canvas nc=new Canvas(smaller); nc.drawColor(Color.rgb(105,105,105)); nc.drawBitmap(canvas,null,new android.graphics.Rect((320-inner)/2,(320-inner)/2,(320+inner)/2,(320+inner)/2),paint); canvas.recycle(); canvas=smaller; c=nc;
 			}
 			throw new IllegalStateException("A kép túl összetett a rádiós tömörítéshez. Próbálj kisebb képet.");
 		}finally{if(!canvas.isRecycled())canvas.recycle();}
