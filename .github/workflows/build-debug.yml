@@ -1,5 +1,5 @@
 name: Build Orfeusz debug APK
-# Rebuild after image receive retry limit and terminal failure-state fixes.
+# Rebuild after private image viewport anchoring fixes.
 
 on:
   push:
