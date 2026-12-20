@@ -152,6 +152,7 @@ public class MainActivity extends AppCompatActivity {
 	private static final int IMAGE_PICK_REQUEST = 732;
 	private static final String PRIVATE_IMAGE_PREFIX = "ORPHOTO1|";
 	private static final String PRIVATE_IMAGE_PENDING_PREFIX = "ORIMGPENDING1|";
+	private static final String PRIVATE_IMAGE_FAILED_PREFIX = "ORIMGFAILED1|";
 	private final ArrayDeque<String> imageTransmitQueue = new ArrayDeque<>();
 	private final ArrayDeque<String> deferredTransmitQueue = new ArrayDeque<>();
 	private final Map<String, ImageTransfer> incomingImages = new HashMap<>();
@@ -242,7 +243,8 @@ public class MainActivity extends AppCompatActivity {
 			if (isLatestRealMessage && item.startsWith(OUTGOING_MARKER)) {
 				String rawHint = item.substring(OUTGOING_MARKER.length());
 				if (rawHint.startsWith(DELIVERED_MARKER)) rawHint = rawHint.substring(DELIVERED_MARKER.length());
-				if (!rawHint.startsWith(LOCATION_MARKER)) {
+				if (!rawHint.startsWith(LOCATION_MARKER) && !rawHint.startsWith(PRIVATE_IMAGE_PREFIX)
+						&& !rawHint.startsWith(PRIVATE_IMAGE_PENDING_PREFIX) && !rawHint.startsWith(PRIVATE_IMAGE_FAILED_PREFIX)) {
 					long sentAt = 0L;
 					if (alternateItems == null) {
 						sentAt = conversationPrefs().getLong("or_last_group_outgoing_at", 0L);
@@ -308,13 +310,16 @@ public class MainActivity extends AppCompatActivity {
 			String body = lines.length > 1 ? lines[1] : info;
 			ImageView messageImage = row.findViewById(R.id.message_image);
 			boolean imagePending = body.startsWith(PRIVATE_IMAGE_PENDING_PREFIX);
+			boolean imageFailed = body.startsWith(PRIVATE_IMAGE_FAILED_PREFIX);
 			boolean imageMessage = body.startsWith(PRIVATE_IMAGE_PREFIX);
+			boolean imageDecodeFailed = false;
 			if (messageImage != null) {
-				if (imageMessage) { try { byte[] bytes = android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()), android.util.Base64.DEFAULT); Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length); if (bmp == null) throw new IllegalArgumentException("Invalid image"); messageImage.setImageBitmap(bmp); android.util.DisplayMetrics metrics = getResources().getDisplayMetrics(); int maxWidth = (int) (480 * metrics.density); int maxHeight = (int) (720 * metrics.density); float scale = Math.min(1.0f, Math.min((float) maxWidth / bmp.getWidth(), (float) maxHeight / bmp.getHeight())); android.widget.LinearLayout.LayoutParams imageParams = new android.widget.LinearLayout.LayoutParams(Math.max(1, Math.round(bmp.getWidth() * scale)), Math.max(1, Math.round(bmp.getHeight() * scale))); imageParams.topMargin = (int) (4 * metrics.density); messageImage.setLayoutParams(imageParams); messageImage.setVisibility(View.VISIBLE); } catch (Exception ignored) { messageImage.setVisibility(View.GONE); } }
+				if (imageMessage) { try { byte[] bytes = android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()), android.util.Base64.DEFAULT); Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length); if (bmp == null) throw new IllegalArgumentException("Invalid image"); messageImage.setImageBitmap(bmp); android.util.DisplayMetrics metrics = getResources().getDisplayMetrics(); int screenWidth = getResources().getDisplayMetrics().widthPixels; int maxWidth = Math.min((int) (320 * metrics.density), (int) (screenWidth * 0.70f) - (int) (28 * metrics.density)); int maxHeight = (int) (480 * metrics.density); float scale = Math.min(3.0f, Math.min((float) Math.max(1, maxWidth) / bmp.getWidth(), (float) maxHeight / bmp.getHeight())); android.widget.LinearLayout.LayoutParams imageParams = new android.widget.LinearLayout.LayoutParams(Math.max(1, Math.round(bmp.getWidth() * scale)), Math.max(1, Math.round(bmp.getHeight() * scale))); imageParams.topMargin = (int) (4 * metrics.density); messageImage.setLayoutParams(imageParams); messageImage.setVisibility(View.VISIBLE); } catch (Exception ignored) { imageDecodeFailed = true; messageImage.setVisibility(View.GONE); } }
 				else { messageImage.setImageDrawable(null); messageImage.setVisibility(View.GONE); }
 			}
 			if (imagePending) body = getString(R.string.image_receiving_label);
-			if (imageMessage) body = getString(R.string.image_message_label);
+			if (imageFailed || imageDecodeFailed) body = getString(R.string.image_receive_failed);
+			if (imageMessage && !imageDecodeFailed) body = "";
 			if (locationMessage) body = getString(outgoing ? R.string.location_sent : R.string.location_shared);
 			if (info.equals(getString(R.string.sent_ping)) || info.equals(getString(R.string.preamble_ping)))
 				body = getString(R.string.ping);
@@ -382,7 +387,7 @@ public class MainActivity extends AppCompatActivity {
 			// LinkMovementMethod opens tapped URLs through Android's default browser handler.
 			Linkify.addLinks(text, Linkify.WEB_URLS);
 			text.setMovementMethod(LinkMovementMethod.getInstance());
-			text.setVisibility(locationMessage || imageMessage ? View.GONE : View.VISIBLE);
+			text.setVisibility(locationMessage || (imageMessage && !imageDecodeFailed) ? View.GONE : View.VISIBLE);
 			container.setGravity(outgoing ? Gravity.END : Gravity.START);
 			if (locationMessage) {
 				// GPS uses its own glow card; keep the outer message container transparent.
@@ -1827,10 +1832,10 @@ public class MainActivity extends AppCompatActivity {
 				intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 			} else {
 				// SAF returns a document URI with an explicit read grant.
-				intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+				intent = new Intent(Intent.ACTION_GET_CONTENT);
 				intent.addCategory(Intent.CATEGORY_OPENABLE);
 				intent.setType("image/*");
-				intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+				intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 			}
 			startActivityForResult(intent, IMAGE_PICK_REQUEST);
 		} catch (android.content.ActivityNotFoundException e) {
@@ -1966,11 +1971,24 @@ public class MainActivity extends AppCompatActivity {
 		try {
 			int sequence = Integer.parseInt(fields[2]), total = Integer.parseInt(fields[3]);
 			if (total < 1 || total > 24 || sequence < 0 || sequence >= total || fields[5].length() > 120) return;
-			incomingImages.entrySet().removeIf(entry -> System.currentTimeMillis() - entry.getValue().createdAt > 120000L);
+			for (Map.Entry<String, ImageTransfer> stale : new ArrayList<>(incomingImages.entrySet())) {
+				if (System.currentTimeMillis() - stale.getValue().createdAt > 90000L) {
+					incomingImages.remove(stale.getKey());
+					String[] staleKey = stale.getKey().split(":", 2);
+					if (staleKey.length == 2) markIncomingImageFailed(staleKey[0], staleKey[1]);
+				}
+			}
 			ImageTransfer transfer = incomingImages.get(key);
 			if (transfer == null) {
 				if (incomingImages.size() >= 3) return;
 				transfer = new ImageTransfer(total, fields[4]); incomingImages.put(key, transfer);
+				final ImageTransfer pendingTransfer = transfer;
+				handler.postDelayed(() -> {
+					if (incomingImages.get(key) == pendingTransfer) {
+						incomingImages.remove(key);
+						markIncomingImageFailed(sender, fields[1]);
+					}
+				}, 90000L);
 				List<String> saved = loadPrivateMessages(sender);
 				boolean alreadyNotified = false;
 				for (String item : saved) { String[] old = item.split("\\|", 4); if (old.length > 1 && old[1].equalsIgnoreCase(fields[1])) { alreadyNotified = true; break; } }
@@ -1988,7 +2006,7 @@ public class MainActivity extends AppCompatActivity {
 			byte[] jpeg = android.util.Base64.decode(joined.toString(), android.util.Base64.DEFAULT);
 			CRC32 crc = new CRC32(); crc.update(jpeg);
 			if (!String.format(Locale.US, "%08X", crc.getValue()).equalsIgnoreCase(transfer.crc)
-					|| jpeg.length < 100 || jpeg.length > 1600 || jpeg[0] != (byte)0xFF || jpeg[1] != (byte)0xD8) { incomingImages.remove(key); return; }
+					|| jpeg.length < 100 || jpeg.length > 1600 || jpeg[0] != (byte)0xFF || jpeg[1] != (byte)0xD8) { incomingImages.remove(key); markIncomingImageFailed(sender, fields[1]); return; }
 			String body = PRIVATE_IMAGE_PREFIX + android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
 			List<String> saved = loadPrivateMessages(sender);
 			boolean replaced = false;
@@ -2001,7 +2019,27 @@ public class MainActivity extends AppCompatActivity {
 			incomingImages.remove(key);
 			if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
 			handler.postDelayed(() -> transmitRawPayload("ORIMGACK1|" + fields[1]), 1800L);
-		} catch (Exception ignored) { incomingImages.remove(key); }
+		} catch (Exception ignored) { incomingImages.remove(key); markIncomingImageFailed(sender, fields[1]); }
+	}
+
+	private void markIncomingImageFailed(String sender, String imageId) {
+		List<String> saved = loadPrivateMessages(sender);
+		boolean changed = false;
+		for (int i = 0; i < saved.size(); i++) {
+			String[] old = saved.get(i).split("\\|", 4);
+			if (old.length > 1 && old[1].equalsIgnoreCase(imageId) && old.length > 2) {
+				String body = decodePrivateBody(saved.get(i));
+				if (body.startsWith(PRIVATE_IMAGE_PENDING_PREFIX)) {
+					saved.set(i, encodePrivateItem(old[0], imageId, PRIVATE_IMAGE_FAILED_PREFIX + imageId, "failed"));
+					changed = true;
+				}
+				break;
+			}
+		}
+		if (changed) {
+			savePrivateMessages(sender, saved);
+			if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
+		}
 	}
 
 	private void transmitRawPayload(String text) {
