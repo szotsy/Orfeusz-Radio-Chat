@@ -612,6 +612,14 @@ public class MainActivity extends AppCompatActivity {
 				}
 				samplesRead += count;
 			}
+			// During PTT, ignore the radio input completely. The phone microphone
+			// is transmitting to the jack output; feeding that same interval into
+			// the modem/voice receiver can decode local TX leakage and cause feedback.
+			if (pttActive) {
+				voiceSquelchOpen = false;
+				stopReceivedSpeechPlayback();
+				return;
+			}
 			long receiveNow = android.os.SystemClock.elapsedRealtime();
 			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
 				updateReceiveLevel(recordBuffer);
