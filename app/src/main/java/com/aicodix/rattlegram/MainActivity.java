@@ -523,6 +523,10 @@ public class MainActivity extends AppCompatActivity {
 	private final StringBuilder modemDiagnosticLog = new StringBuilder();
 	private int lastLoggedModemStatus = Integer.MIN_VALUE;
 	private long modemStatusSinceMs;
+	private long modemTransmitSinceMs;
+	private long modemTransmitSampleSquares;
+	private long modemTransmitSampleCount;
+	private int modemTransmitFrames;
 
 	private native boolean createEncoder(int sampleRate);
 
@@ -542,13 +546,45 @@ public class MainActivity extends AppCompatActivity {
 		@Override
 		public void onPeriodicNotification(AudioTrack audioTrack) {
 			if (produceEncoder(outputBuffer, outputChannel)) {
+				logModemTransmitFrame(outputBuffer);
 				audioTrack.write(outputBuffer, 0, outputBuffer.length);
 			} else {
+				logModemTransmitEnd();
 				audioTrack.stop();
 				handler.postDelayed(() -> startListening(), 1000);
 			}
 		}
 	};
+
+	private synchronized void logModemTransmitStart(byte[] data) {
+		if (!modemDiagnosticsEnabled) return;
+		modemTransmitSinceMs = android.os.SystemClock.elapsedRealtime();
+		modemTransmitSampleSquares = 0;
+		modemTransmitSampleCount = 0;
+		modemTransmitFrames = 0;
+		modemDiagnosticLog.append(android.text.format.DateFormat.format("HH:mm:ss.SSS", System.currentTimeMillis()))
+			.append("  TX_START payload_bytes=").append(data == null ? 0 : data.length)
+			.append(" sample_rate=").append(outputRate).append(" carrier=").append(carrierFrequency).append("Hz\\n");
+	}
+
+	private synchronized void logModemTransmitFrame(short[] samples) {
+		if (!modemDiagnosticsEnabled || modemTransmitSinceMs == 0 || samples == null) return;
+		for (short sample : samples) modemTransmitSampleSquares += (long) sample * sample;
+		modemTransmitSampleCount += samples.length;
+		modemTransmitFrames++;
+	}
+
+	private synchronized void logModemTransmitEnd() {
+		if (!modemDiagnosticsEnabled || modemTransmitSinceMs == 0) return;
+		double rms = modemTransmitSampleCount == 0 ? 0.0 : Math.sqrt((double) modemTransmitSampleSquares / modemTransmitSampleCount);
+		modemDiagnosticLog.append(android.text.format.DateFormat.format("HH:mm:ss.SSS", System.currentTimeMillis()))
+			.append("  TX_END duration=").append(android.os.SystemClock.elapsedRealtime() - modemTransmitSinceMs)
+			.append("ms frames=").append(modemTransmitFrames)
+			.append(" output_rms=").append(String.format(Locale.US, "%.1f", rms))
+			.append(" sample_rate=").append(outputRate).append(" carrier=").append(carrierFrequency).append("Hz\\n");
+		modemTransmitSinceMs = 0;
+		if (modemDiagnosticLog.length() > 200000) modemDiagnosticLog.delete(0, modemDiagnosticLog.length() - 150000);
+	}
 
 	private void initAudioTrack() {
 		if (audioTrack != null) {
@@ -2216,8 +2252,9 @@ public class MainActivity extends AppCompatActivity {
 		if (audioTrack == null || text.getBytes(StandardCharsets.UTF_8).length > 170) return;
 		stopListening();
 		byte[] data = Arrays.copyOf(text.getBytes(StandardCharsets.UTF_8), payload.length);
+		logModemTransmitStart(data);
 		configureEncoder(data, callTerm(), carrierFrequency, noiseSymbols, false);
-		for (int i = 0; i < 5; ++i) { produceEncoder(outputBuffer, outputChannel); audioTrack.write(outputBuffer, 0, outputBuffer.length); }
+		for (int i = 0; i < 5; ++i) { if (produceEncoder(outputBuffer, outputChannel)) { logModemTransmitFrame(outputBuffer); audioTrack.write(outputBuffer, 0, outputBuffer.length); } }
 		audioTrack.play();
 		setStatus(getString(R.string.transmitting));
 	}
@@ -3032,7 +3069,7 @@ public class MainActivity extends AppCompatActivity {
 		panel.setOrientation(LinearLayout.VERTICAL);
 		panel.setPadding(24, 12, 24, 8);
 		TextView info = new TextView(this);
-		info.setText("Modem állapotnaplózás. A vételt nem módosítja. Csak az állapotváltásokat és a hozzájuk tartozó jelszintet rögzíti.");
+		info.setText("A modem vételi (RX) állapotváltásait és a digitális adás (TX) időtartamát, kimeneti jelszintjét naplózza. A rádiós működést nem módosítja.");
 		panel.addView(info);
 		TextView logView = new TextView(this);
 		logView.setTextSize(11);
@@ -3447,10 +3484,13 @@ public class MainActivity extends AppCompatActivity {
 		stopListening();
 		getPreferences(Context.MODE_PRIVATE).edit().putString("ownLocation", String.format(Locale.US, "%.6f,%.6f", location.getLatitude(), location.getLongitude())).apply();
 		addLocationMessage(callSign.trim(), getString(R.string.transmitted), location.getLatitude(), location.getLongitude(), true);
+		logModemTransmitStart(data);
 		configureEncoder(data, callTerm(), carrierFrequency, noiseSymbols, false);
 		for (int i = 0; i < 5; ++i) {
-			produceEncoder(outputBuffer, outputChannel);
-			audioTrack.write(outputBuffer, 0, outputBuffer.length);
+			if (produceEncoder(outputBuffer, outputChannel)) {
+				logModemTransmitFrame(outputBuffer);
+				audioTrack.write(outputBuffer, 0, outputBuffer.length);
+			}
 		}
 		audioTrack.play();
 		setStatus(getString(R.string.transmitting));
@@ -3465,10 +3505,13 @@ public class MainActivity extends AppCompatActivity {
 			addLine(callSign.trim(), getString(R.string.sent_ping));
 		else
 			addMessage(callSign.trim(), getString(R.string.transmitted), new String(mesg).trim());
+		logModemTransmitStart(mesg);
 		configureEncoder(mesg, callTerm(), carrierFrequency, noiseSymbols, false);
 		for (int i = 0; i < 5; ++i) {
-			produceEncoder(outputBuffer, outputChannel);
-			audioTrack.write(outputBuffer, 0, outputBuffer.length);
+			if (produceEncoder(outputBuffer, outputChannel)) {
+				logModemTransmitFrame(outputBuffer);
+				audioTrack.write(outputBuffer, 0, outputBuffer.length);
+			}
 		}
 		audioTrack.play();
 		setStatus(getString(R.string.transmitting));
