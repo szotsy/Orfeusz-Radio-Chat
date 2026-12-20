@@ -2395,6 +2395,7 @@ public class MainActivity extends AppCompatActivity {
 		if (!seenNetworkPings.add(id)) return;
 		while (seenNetworkPings.size() > 128) seenNetworkPings.remove(seenNetworkPings.iterator().next());
 		addPartner(sender);
+		addLine(sender, getString(R.string.availability_message, sender));
 		handler.postDelayed(() -> sendNetworkPong(id, 0), 2000L + pingRandom.nextInt(13001));
 	}
 
