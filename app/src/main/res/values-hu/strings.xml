@@ -163,4 +163,8 @@ A készülék tartós tárhelyére kizárólag a dekódolt szöveges üzenetek k
     <string name="ping_response">Pingválasz érkezett</string>
     <string name="audio_level_meter">HANGSZINT</string>
     <string name="receive_signal_meter">VÉTELI JELSZINT</string>
+    <string name="voice_record_button">Hangfelvétel – nyomd és tartsd (max. 60 mp)</string>
+    <string name="voice_recording">FELVÉTEL… elengedésre küldés</string>
+    <string name="microphone_gain">Mikrofonerősítés</string>
+    <string name="microphone_gain_value">Erősítés: %1$d (4 = 0 dB)</string>
 </resources>
