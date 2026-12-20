@@ -1388,6 +1388,7 @@ public class MainActivity extends AppCompatActivity {
 				for (int i = 0; i < 100; i++) { String item = restored.getString("m" + i, null); if (item != null) messages.add(item); }
 				Set<String> restoredPartners = restored.getStringSet("or_partners", new LinkedHashSet<>());
 				partners.clear(); if (restoredPartners != null) partners.addAll(restoredPartners);
+				pruneEmptyPrivatePartners();
 				if (binding != null && binding.messages != null) { binding.messages.setAdapter(messages); scrollChatToLatest(); }
 				if (!restored.getBoolean("archiveRestoreNoticeShown", false)) {
 					restored.edit().putBoolean("archiveRestoreNoticeShown", true).apply();
@@ -1472,6 +1473,7 @@ public class MainActivity extends AppCompatActivity {
 				if (entry.getKey().startsWith(SENDER_COLOR_PREFIX) && entry.getValue() instanceof Integer)
 					senderColors.put(entry.getKey().substring(SENDER_COLOR_PREFIX.length()), (Integer) entry.getValue());
 			partners.addAll(conversation.getStringSet("or_partners", Collections.emptySet()));
+			pruneEmptyPrivatePartners();
 			draftText = conversation.getString("draftText", defaultDraftText);
 			for (int i = 0; i < 100; ++i) {
 				String mesg = conversation.getString("m" + i, null);
@@ -1551,7 +1553,7 @@ public class MainActivity extends AppCompatActivity {
 		binding.callsignInput.setHint(getString(R.string.group_channel));
 		binding.callsignInput.setInputType(InputType.TYPE_CLASS_NUMBER);
 		binding.callsignInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});
-		binding.callsignInput.setText(getPreferences(Context.MODE_PRIVATE).getString("groupChannel", ""));
+		binding.callsignInput.setText(conversationPrefs().getString("groupChannel", ""));
 		binding.callsignLayout.setError(null);
 		binding.pingButton.setOnClickListener(v -> transmitAvailability());
 		binding.partnersButton.setOnClickListener(v -> showPartnerList());
@@ -1793,6 +1795,20 @@ public class MainActivity extends AppCompatActivity {
 		return 8000;
 	}
 
+	private void pruneEmptyPrivatePartners() {
+		SharedPreferences prefs = conversationPrefs();
+		Set<String> kept = new LinkedHashSet<>();
+		SharedPreferences.Editor edit = prefs.edit();
+		for (String partner : partners) {
+			String raw = prefs.getString(privateStoreKey(partner), "");
+			if (raw != null && !raw.trim().isEmpty()) kept.add(partner);
+			else edit.remove("privateChannel_" + partner);
+		}
+		if (!kept.equals(partners)) {
+			partners.clear(); partners.addAll(kept);
+			edit.putStringSet("or_partners", new LinkedHashSet<>(partners)).apply();
+		}
+	}
 	private void addPartner(String sender) {
 		String key = sender == null ? "" : sender.trim().toUpperCase(Locale.ROOT);
 		if (key.isEmpty() || key.equalsIgnoreCase(callSign)) return;
@@ -1813,7 +1829,7 @@ public class MainActivity extends AppCompatActivity {
 			SharedPreferences.Editor target = scoped.edit();
 			for (Map.Entry<String,?> entry : legacy.getAll().entrySet()) {
 				String key = entry.getKey(); Object value = entry.getValue();
-				if (key.matches("m[0-9]+") || key.startsWith("or_dm_") || key.equals("or_partners") || key.equals("draftText") || key.equals("archiveRestoreNoticeShown") || key.equals("or_last_group_outgoing_at")) {
+				if (key.matches("m[0-9]+") || key.startsWith("or_dm_") || key.equals("or_partners") || key.equals("draftText") || key.equals("archiveRestoreNoticeShown") || key.equals("or_last_group_outgoing_at") || key.equals("groupChannel") || key.startsWith("privateChannel_")) {
 					if (value instanceof String) target.putString(key, (String)value);
 					else if (value instanceof Long) target.putLong(key, (Long)value);
 					else if (value instanceof Integer) target.putInt(key, (Integer)value);
@@ -1826,7 +1842,7 @@ public class MainActivity extends AppCompatActivity {
 			for (String oldKey : legacy.getAll().keySet()) {
 				if (oldKey.matches("m[0-9]+") || oldKey.startsWith("or_dm_") || oldKey.equals("or_partners")
 						|| oldKey.equals("draftText") || oldKey.equals("archiveRestoreNoticeShown")
-						|| oldKey.equals("or_last_group_outgoing_at")) legacyCleanup.remove(oldKey);
+						|| oldKey.equals("or_last_group_outgoing_at") || oldKey.equals("groupChannel") || oldKey.startsWith("privateChannel_")) legacyCleanup.remove(oldKey);
 			}
 			legacyCleanup.putBoolean(migrationKey, true).apply();
 		}
@@ -2489,7 +2505,7 @@ public class MainActivity extends AppCompatActivity {
 			privateChannelInput.setBackground(channelBackground);
 			LinearLayout.LayoutParams channelParams = new LinearLayout.LayoutParams((int)(58 * getResources().getDisplayMetrics().density), (int)(40 * getResources().getDisplayMetrics().density));
 			privateHeader.addView(privateChannelInput, channelParams);
-			privateChannelInput.setText(getPreferences(Context.MODE_PRIVATE).getString("privateChannel_" + activePrivatePartner, ""));
+			privateChannelInput.setText(conversationPrefs().getString("privateChannel_" + activePrivatePartner, ""));
 			privateChannelInput.addTextChangedListener(new TextWatcher() {
 				@Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
 				@Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -2515,7 +2531,7 @@ public class MainActivity extends AppCompatActivity {
 		int partnerPosition = orderedPartners.indexOf(activePrivatePartner) + 1;
 		String partnerCounter = orderedPartners.size() > 1 ? "  (" + partnerPosition + "/" + orderedPartners.size() + ")" : "";
 		privateHeaderTitle.setText("Közvetlen " + activePrivatePartner + partnerCounter);
-		String savedPrivateChannel = getPreferences(Context.MODE_PRIVATE).getString("privateChannel_" + activePrivatePartner, "");
+		String savedPrivateChannel = conversationPrefs().getString("privateChannel_" + activePrivatePartner, "");
 		privateChannelInput.setText(savedPrivateChannel);
 		if (savedPrivateChannel.trim().isEmpty()) showPrivateChannelDialog(activePrivatePartner);
 		binding.callsignLayout.setVisibility(View.GONE);
@@ -2552,7 +2568,7 @@ public class MainActivity extends AppCompatActivity {
 		channel.setTextColor(getColor(R.color.white)); channel.setHintTextColor(getColor(R.color.or_text_secondary));
 		channel.setHint("CH – legfeljebb 3 számjegy"); channel.setTextSize(18); channel.setGravity(Gravity.CENTER);
 		channel.setBackground(privateChannelInput.getBackground().getConstantState().newDrawable().mutate());
-		channel.setText(getPreferences(Context.MODE_PRIVATE).getString("privateChannel_" + partner, ""));
+		channel.setText(conversationPrefs().getString("privateChannel_" + partner, ""));
 		content.addView(channel, new LinearLayout.LayoutParams(-1, (int)(52 * getResources().getDisplayMetrics().density)));
 		AlertDialog dialog = new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
 			.setTitle("Csatornaváltás szükséges")
@@ -2626,7 +2642,7 @@ public class MainActivity extends AppCompatActivity {
 		binding.callsignInput.setHint(getString(R.string.group_channel));
 		binding.callsignInput.setInputType(InputType.TYPE_CLASS_NUMBER);
 		binding.callsignInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});
-		binding.callsignInput.setText(getPreferences(Context.MODE_PRIVATE).getString("groupChannel", ""));
+		binding.callsignInput.setText(conversationPrefs().getString("groupChannel", ""));
 		binding.messages.setAdapter(messages);
 		binding.messageInput.setText(draftText);
 		// Adapter replacement resets ListView selection to the first row.
@@ -2637,7 +2653,7 @@ public class MainActivity extends AppCompatActivity {
 		showGroupChannelDialog();
 	}
 	private void showGroupChannelDialog() {
-		String groupChannel = getPreferences(Context.MODE_PRIVATE).getString("groupChannel", "").trim();
+		String groupChannel = conversationPrefs().getString("groupChannel", "").trim();
 		String message = "Most állítsd vissza a rádiódat a csoportos beszélgetés csatornájára.";
 		if (!groupChannel.isEmpty()) message += "\n\nCsoportos csatorna: CH " + groupChannel;
 		message += "\n\nA csoportos kommunikáció folytatásához válts vissza erre a csatornára.";
@@ -3066,7 +3082,7 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void storeChannelSetting(String key, String value) {
-		getPreferences(Context.MODE_PRIVATE).edit().putString(key, value).apply();
+		conversationPrefs().edit().putString(key, value).apply();
 		scheduleConversationArchiveSave();
 	}
 
@@ -3411,6 +3427,7 @@ public class MainActivity extends AppCompatActivity {
 			if (item != null) messages.add(item);
 		}
 		partners.addAll(conversations.getStringSet("or_partners", Collections.emptySet()));
+		pruneEmptyPrivatePartners();
 		draftText = conversations.getString("draftText", "");
 		if (binding != null) {
 			binding.messages.setAdapter(messages);
