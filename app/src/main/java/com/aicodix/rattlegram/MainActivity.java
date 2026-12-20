@@ -310,7 +310,7 @@ public class MainActivity extends AppCompatActivity {
 			boolean imagePending = body.startsWith(PRIVATE_IMAGE_PENDING_PREFIX);
 			boolean imageMessage = body.startsWith(PRIVATE_IMAGE_PREFIX);
 			if (messageImage != null) {
-				if (imageMessage) { try { byte[] bytes = android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()), android.util.Base64.DEFAULT); Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length); messageImage.setImageBitmap(bmp); messageImage.setVisibility(View.VISIBLE); } catch (Exception ignored) { messageImage.setVisibility(View.GONE); } }
+				if (imageMessage) { try { byte[] bytes = android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()), android.util.Base64.DEFAULT); Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length); if (bmp == null) throw new IllegalArgumentException("Invalid image"); messageImage.setImageBitmap(bmp); android.util.DisplayMetrics metrics = getResources().getDisplayMetrics(); int maxWidth = (int) (240 * metrics.density); int maxHeight = (int) (320 * metrics.density); float scale = Math.min(1.0f, Math.min((float) maxWidth / bmp.getWidth(), (float) maxHeight / bmp.getHeight())); android.widget.LinearLayout.LayoutParams imageParams = new android.widget.LinearLayout.LayoutParams(Math.max(1, Math.round(bmp.getWidth() * scale)), Math.max(1, Math.round(bmp.getHeight() * scale))); imageParams.topMargin = (int) (4 * metrics.density); messageImage.setLayoutParams(imageParams); messageImage.setVisibility(View.VISIBLE); } catch (Exception ignored) { messageImage.setVisibility(View.GONE); } }
 				else { messageImage.setImageDrawable(null); messageImage.setVisibility(View.GONE); }
 			}
 			if (imagePending) body = getString(R.string.image_receiving_label);
