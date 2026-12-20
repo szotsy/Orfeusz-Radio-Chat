@@ -255,6 +255,7 @@ public class MainActivity extends AppCompatActivity {
 				decodingFailedItem = failedHeader.length > 2
 						&& failedHeader[2].equals(getString(R.string.decoding_failed));
 			}
+			boolean deliveredPrivateMessage = alternateItems != null && item.startsWith(OUTGOING_MARKER + DELIVERED_MARKER);
 			boolean showResendHint = false;
 			if (decodingFailedItem && isLatestRealMessage) {
 				String[] failedLines = item.split("\\n", 2);
@@ -264,7 +265,7 @@ public class MainActivity extends AppCompatActivity {
 					showResendHint = System.currentTimeMillis() - failedAt < DECODE_FAILED_HINT_DURATION_MS;
 				} catch (Exception ignored) { showResendHint = false; }
 			}
-			if (isLatestRealMessage && item.startsWith(OUTGOING_MARKER)) {
+			if (isLatestRealMessage && item.startsWith(OUTGOING_MARKER) && !deliveredPrivateMessage) {
 				String rawHint = item.substring(OUTGOING_MARKER.length());
 				if (rawHint.startsWith(DELIVERED_MARKER)) rawHint = rawHint.substring(DELIVERED_MARKER.length());
 				if (!rawHint.startsWith(LOCATION_MARKER) && !rawHint.startsWith(PRIVATE_IMAGE_PREFIX)
@@ -2548,7 +2549,7 @@ public class MainActivity extends AppCompatActivity {
 			savePrivateMessages(sender, saved);
 		}
 		if (activePrivatePartner == null || !sender.equalsIgnoreCase(activePrivatePartner)) openPrivateChat(sender);
-		else refreshPrivateChat();
+		else refreshPrivateChat(false, true);
 		handler.postDelayed(() -> transmitRawPayload("ORMSG1|A|" + parts[3]), 1800L);
 		notifyForMessage();
 	}
@@ -2630,7 +2631,7 @@ public class MainActivity extends AppCompatActivity {
 		saved.add(encodePrivateItem("O", id, body, "sent") + "|" + System.currentTimeMillis());
 		scheduleResendHint();
 		savePrivateMessages(partner, saved);
-		refreshPrivateChat();
+		refreshPrivateChat(false, true);
 		transmitRawPayload(wire);
 	}
 	private void showPartnerList() {
@@ -2994,7 +2995,7 @@ public class MainActivity extends AppCompatActivity {
 		android.widget.ListView chatList = binding == null ? null : binding.messages;
 		// During radio image transmission, never auto-follow the growing chat.
 		// Keep the exact visible row anchored, even if a refresh is triggered by an ACK/NACK.
-		boolean preserveViewport = (imageSending && !followLatest) || imagePickerActive || preserveImagePosition;
+		boolean preserveViewport = (imagePickerActive && !followLatest) || preserveImagePosition;
 		boolean keepAtBottom = !preserveViewport && (chatList == null || chatList.getCount() == 0 || isChatListAtBottom(chatList));
 		int anchorPosition = imagePickerActive && imagePickerAnchorPosition >= 0 ? imagePickerAnchorPosition
 				: (chatList == null ? 0 : chatList.getFirstVisiblePosition());
