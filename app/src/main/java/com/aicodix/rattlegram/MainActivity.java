@@ -157,7 +157,7 @@ public class MainActivity extends AppCompatActivity {
 		final String[] chunks; final String crc; final long createdAt;
 		ImageTransfer(int total, String crc) { chunks = new String[total]; this.crc = crc; createdAt = System.currentTimeMillis(); }
 	}
-	private static final String ARCHIVE_NAME = "orfeusz_conversations.orc";
+	private static final String ARCHIVE_NAME = "orfeusz_conversations";
 	private static final String ARCHIVE_URI_KEY = "or_archive_tree_uri";
 	private boolean archiveRestoreAttempted;
 	private int lastChatFirstVisible = -1;
@@ -947,7 +947,7 @@ public class MainActivity extends AppCompatActivity {
 		while (messages.getCount() > count - 2) messages.remove(messages.getItem(0));
 		messages.add((outgoing ? OUTGOING_MARKER : "") + qualityPrefix(quality) + str);
 		if (outgoing && !str.startsWith(LOCATION_MARKER)) {
-			getPreferences(Context.MODE_PRIVATE).edit().putLong("or_last_group_outgoing_at", System.currentTimeMillis()).apply();
+			conversationPrefs().edit().putLong("or_last_group_outgoing_at", System.currentTimeMillis()).apply();
 			scheduleResendHint();
 		}
 		storeSettings();
@@ -1228,7 +1228,7 @@ public class MainActivity extends AppCompatActivity {
 		try (Cursor cursor = getContentResolver().query(children, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
 			if (cursor != null) while (cursor.moveToNext()) {
 				String name = cursor.getString(1);
-				if (ARCHIVE_NAME.equals(name)) return DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
+				if (archiveNameForCallSign(callSign).equals(name)) return DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
 			}
 		}
 		return null;
@@ -1239,7 +1239,7 @@ public class MainActivity extends AppCompatActivity {
 		if (owner.isEmpty() || treeValue == null) return;
 		try {
 			Uri tree = Uri.parse(treeValue);
-			SharedPreferences prefs = getPreferences(Context.MODE_PRIVATE);
+			SharedPreferences prefs = conversationPrefs();
 			ByteArrayOutputStream plainBytes = new ByteArrayOutputStream();
 			try (DataOutputStream out = new DataOutputStream(plainBytes)) {
 				Map<String,?> all = prefs.getAll();
@@ -1268,7 +1268,7 @@ public class MainActivity extends AppCompatActivity {
 			ContentResolver resolver = getContentResolver();
 			Uri existing = findArchiveFile(tree);
 			if (existing != null) DocumentsContract.deleteDocument(resolver, existing);
-			Uri created = DocumentsContract.createDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)), "application/octet-stream", ARCHIVE_NAME);
+			Uri created = DocumentsContract.createDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)), "application/octet-stream", archiveNameForCallSign(owner));
 			if (created == null) throw new IllegalStateException("Archive create failed");
 			try (OutputStream out = resolver.openOutputStream(created, "w")) { if (out == null) throw new IllegalStateException("Archive stream failed"); out.write(fileBytes.toByteArray()); out.flush(); }
 		} catch (Exception e) { android.util.Log.e("OrfeuszArchive", "Archive save failed", e); }
@@ -1298,7 +1298,7 @@ public class MainActivity extends AppCompatActivity {
 				Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
 				cipher.init(Cipher.DECRYPT_MODE, archiveKey(owner,salt), new GCMParameterSpec(128,nonce)); cipher.updateAAD(hash);
 				byte[] plain=cipher.doFinal(encrypted);
-				SharedPreferences.Editor edit=getPreferences(Context.MODE_PRIVATE).edit();
+				SharedPreferences.Editor edit=conversationPrefs().edit();
 				try(DataInputStream data=new DataInputStream(new ByteArrayInputStream(plain))) {
 					int count=data.readInt(); if(count<0||count>10000) return;
 					for(int i=0;i<count;i++) {
@@ -1315,7 +1315,7 @@ public class MainActivity extends AppCompatActivity {
 					}
 				}
 				edit.putString(ARCHIVE_URI_KEY, tree.toString()).apply();
-				SharedPreferences restored = getPreferences(Context.MODE_PRIVATE);
+				SharedPreferences restored = conversationPrefs();
 				messages.clear();
 				for (int i = 0; i < 100; i++) { String item = restored.getString("m" + i, null); if (item != null) messages.add(item); }
 				Set<String> restoredPartners = restored.getStringSet("or_partners", new LinkedHashSet<>());
@@ -1333,6 +1333,7 @@ public class MainActivity extends AppCompatActivity {
 	private void storeSettings() {
 		SharedPreferences pref = getPreferences(Context.MODE_PRIVATE);
 		SharedPreferences.Editor edit = pref.edit();
+		SharedPreferences conversation = conversationPrefs();
 		edit.putInt("nightMode", AppCompatDelegate.getDefaultNightMode());
 		edit.putInt("outputRate", outputRate);
 		edit.putInt("outputChannel", outputChannel);
@@ -1347,9 +1348,11 @@ public class MainActivity extends AppCompatActivity {
 		edit.putInt("vibrationDuration", vibrationDuration);
 		edit.putInt("vibrationPause", vibrationPause);
 		edit.putInt("vibrationRepeats", vibrationRepeats);
-		edit.putString("draftText", draftText);
-		for (int i = 0; i < messages.getCount(); ++i)
-			edit.putString("m" + i, messages.getItem(i));
+		conversation.edit().putString("draftText", draftText).apply();
+		SharedPreferences.Editor conversationEdit = conversation.edit();
+		for (String key : conversation.getAll().keySet()) if (key.matches("m[0-9]+")) conversationEdit.remove(key);
+		for (int i = 0; i < messages.getCount(); ++i) conversationEdit.putString("m" + i, messages.getItem(i));
+		conversationEdit.apply();
 		edit.apply();
 	}
 
@@ -1399,10 +1402,10 @@ public class MainActivity extends AppCompatActivity {
 			for (Map.Entry<String,?> entry : pref.getAll().entrySet())
 				if (entry.getKey().startsWith(SENDER_COLOR_PREFIX) && entry.getValue() instanceof Integer)
 					senderColors.put(entry.getKey().substring(SENDER_COLOR_PREFIX.length()), (Integer) entry.getValue());
-			partners.addAll(pref.getStringSet("or_partners", Collections.emptySet()));
-			draftText = pref.getString("draftText", defaultDraftText);
+			partners.addAll(conversation.getStringSet("or_partners", Collections.emptySet()));
+			draftText = conversation.getString("draftText", defaultDraftText);
 			for (int i = 0; i < 100; ++i) {
-				String mesg = pref.getString("m" + i, null);
+				String mesg = conversation.getString("m" + i, null);
 				if (mesg != null)
 					messages.add(mesg);
 			}
@@ -1423,7 +1426,7 @@ public class MainActivity extends AppCompatActivity {
 			for (Map.Entry<String,?> entry : savedPrefs.getAll().entrySet())
 				if (entry.getKey().startsWith(SENDER_COLOR_PREFIX) && entry.getValue() instanceof Integer)
 					senderColors.put(entry.getKey().substring(SENDER_COLOR_PREFIX.length()), (Integer) entry.getValue());
-			partners.addAll(savedPrefs.getStringSet("or_partners", Collections.emptySet()));
+			partners.addAll(conversationPrefs().getStringSet("or_partners", Collections.emptySet()));
 			draftText = state.getString("draftText", defaultDraftText);
 			for (int i = 0; i < 100; ++i) {
 				String mesg = state.getString("m" + i, null);
@@ -1721,19 +1724,48 @@ public class MainActivity extends AppCompatActivity {
 		if (key.isEmpty() || key.equalsIgnoreCase(callSign)) return;
 		if (partners.add(key)) {
 			getSenderColor(key);
-			getPreferences(Context.MODE_PRIVATE).edit().putStringSet("or_partners", new LinkedHashSet<>(partners)).apply();
+			conversationPrefs().edit().putStringSet("or_partners", new LinkedHashSet<>(partners)).apply();
 			scheduleConversationArchiveSave();
 		}
 	}
+	private SharedPreferences conversationPrefs() {
+		String identity = callSign == null ? "" : callSign.trim().toUpperCase(Locale.ROOT);
+		if (identity.isEmpty()) identity = "UNASSIGNED";
+		String safe = identity.replaceAll("[^A-Z0-9_-]", "_");
+		SharedPreferences scoped = getSharedPreferences("or_conversations_" + safe, Context.MODE_PRIVATE);
+		SharedPreferences legacy = getPreferences(Context.MODE_PRIVATE);
+		String migrationKey = "or_conversations_migrated_" + safe;
+		if (!legacy.getBoolean(migrationKey, false)) {
+			SharedPreferences.Editor target = scoped.edit();
+			for (Map.Entry<String,?> entry : legacy.getAll().entrySet()) {
+				String key = entry.getKey(); Object value = entry.getValue();
+				if (key.matches("m[0-9]+") || key.startsWith("or_dm_") || key.equals("or_partners") || key.equals("draftText") || key.equals("archiveRestoreNoticeShown") || key.equals("or_last_group_outgoing_at")) {
+					if (value instanceof String) target.putString(key, (String)value);
+					else if (value instanceof Long) target.putLong(key, (Long)value);
+					else if (value instanceof Integer) target.putInt(key, (Integer)value);
+					else if (value instanceof Boolean) target.putBoolean(key, (Boolean)value);
+					else if (value instanceof Set) { Set<String> copy = new LinkedHashSet<>(); for (Object item : (Set<?>)value) copy.add(String.valueOf(item)); target.putStringSet(key, copy); }
+				}
+			}
+			target.apply();
+			legacy.edit().putBoolean(migrationKey, true).apply();
+		}
+		return scoped;
+	}
+	private String archiveNameForCallSign(String owner) {
+		String normalized = owner == null ? "" : owner.trim().toUpperCase(Locale.ROOT);
+		String safe = normalized.replaceAll("[^A-Z0-9_-]", "_");
+		return ARCHIVE_NAME + "_" + (safe.isEmpty() ? "UNASSIGNED" : safe) + ".orc";
+	}
 	private String privateStoreKey(String partner) { return "or_dm_" + partner.toUpperCase(Locale.ROOT); }
 	private List<String> loadPrivateMessages(String partner) {
-		String raw = getPreferences(Context.MODE_PRIVATE).getString(privateStoreKey(partner), "");
+		String raw = conversationPrefs().getString(privateStoreKey(partner), "");
 		List<String> items = new ArrayList<>();
 		if (!raw.isEmpty()) for (String line : raw.split("\\\\n|\\n")) if (!line.isEmpty()) items.add(line);
 		return items;
 	}
 	private void savePrivateMessages(String partner, List<String> items) {
-		getPreferences(Context.MODE_PRIVATE).edit().putString(privateStoreKey(partner), android.text.TextUtils.join("\n", items)).apply();
+		conversationPrefs().edit().putString(privateStoreKey(partner), android.text.TextUtils.join("\n", items)).apply();
 		scheduleConversationArchiveSave();
 	}
 	private String encodePrivateItem(String direction, String id, String body, String state) {
@@ -2749,8 +2781,10 @@ public class MainActivity extends AppCompatActivity {
 		messages.clear();
 		SharedPreferences pref = getPreferences(Context.MODE_PRIVATE);
 		SharedPreferences.Editor editor = pref.edit();
-		for (String key : pref.getAll().keySet()) if (key.matches("m[0-9]+") || key.startsWith("or_dm_")) editor.remove(key);
-		editor.remove("or_partners"); editor.apply();
+		SharedPreferences conversation = conversationPrefs();
+		SharedPreferences.Editor conversationEditor = conversation.edit();
+		for (String key : conversation.getAll().keySet()) if (key.matches("m[0-9]+") || key.startsWith("or_dm_")) conversationEditor.remove(key);
+		conversationEditor.remove("or_partners"); conversationEditor.apply();
 		partners.clear(); privateDrafts.clear();
 		if (activePrivatePartner != null) refreshPrivateChat();
 	}
