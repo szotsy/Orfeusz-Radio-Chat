@@ -21,7 +21,7 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
         <activity android:name=".MapActivity" android:exported="false" android:label="@string/map_title" android:screenOrientation="portrait" />
-        <activity android:name=".MainActivity" android:screenOrientation="fullSensor" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+        <activity android:name=".MainActivity" android:screenOrientation="sensorPortrait" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
