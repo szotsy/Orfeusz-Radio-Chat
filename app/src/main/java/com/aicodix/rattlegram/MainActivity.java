@@ -421,7 +421,7 @@ public class MainActivity extends AppCompatActivity {
 			// LinkMovementMethod opens tapped URLs through Android's default browser handler.
 			Linkify.addLinks(text, Linkify.WEB_URLS);
 			text.setMovementMethod(LinkMovementMethod.getInstance());
-			text.setVisibility(locationMessage || (imageMessage && !imageDecodeFailed) ? View.GONE : View.VISIBLE);
+			text.setVisibility(locationMessage || (imageMessage && !imageDecodeFailed && (!rasterMessage || body.isEmpty())) ? View.GONE : View.VISIBLE);
 			container.setGravity(outgoing ? Gravity.END : Gravity.START);
 			if (locationMessage) {
 				// GPS uses its own glow card; keep the outer message container transparent.
@@ -1888,98 +1888,6 @@ public class MainActivity extends AppCompatActivity {
 	private volatile boolean aiImageProcessing;
 	private java.util.concurrent.Future<?> aiImageTask;
 
-	private void showAiEnhancePrompt(String encodedImage) {
-		new AlertDialog.Builder(this)
-				.setTitle(R.string.ai_enhance_title)
-				.setMessage(R.string.ai_enhance_warning)
-				.setPositiveButton(R.string.ai_enhance_action, (dialog, which) -> enhanceImage(encodedImage))
-				.setNegativeButton(R.string.cancel, null)
-				.show();
-	}
-
-	private void enhanceImage(String encodedImage) {
-		if (aiImageProcessing) {
-			android.widget.Toast.makeText(this, R.string.ai_enhance_busy, android.widget.Toast.LENGTH_SHORT).show();
-			return;
-		}
-		aiImageProcessing = true;
-		final ProgressBar progress = new ProgressBar(this);
-		android.widget.LinearLayout holder = new android.widget.LinearLayout(this);
-		holder.setPadding(48, 32, 48, 24);
-		holder.addView(progress, new android.widget.LinearLayout.LayoutParams(-1, -2));
-		final AlertDialog progressDialog = new AlertDialog.Builder(this)
-				.setTitle(R.string.ai_enhance_working).setView(holder)
-				.setNegativeButton(R.string.cancel, (d, w) -> { aiImageProcessing = false; if (aiImageTask != null) aiImageTask.cancel(true); })
-				.create();
-		progressDialog.setCancelable(false);
-		progressDialog.show();
-		aiImageTask = aiImageExecutor.submit(() -> {
-			Bitmap result = null;
-			String error = null;
-			try {
-				byte[] bytes = android.util.Base64.decode(encodedImage, android.util.Base64.DEFAULT);
-				BitmapFactory.Options bounds = new BitmapFactory.Options();
-				bounds.inJustDecodeBounds = true;
-				BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
-				if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IllegalArgumentException("Invalid image");
-				int sample = 1;
-				while ((bounds.outWidth / sample) > 1024 || (bounds.outHeight / sample) > 1024) sample *= 2;
-				BitmapFactory.Options opts = new BitmapFactory.Options();
-				opts.inSampleSize = sample;
-				opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
-				Bitmap source = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
-				if (source == null) throw new IllegalArgumentException("Cannot decode image");
-				try { result = RealEsrganEnhancer.enhance(this, source); }
-				finally { source.recycle(); }
-			} catch (Throwable t) {
-				android.util.Log.e("OrfeuszAI", "AI enhancement failed", t);
-				error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
-			}
-			final Bitmap enhanced = result;
-			final String failure = error;
-			runOnUiThread(() -> {
-				aiImageProcessing = false;
-				if (!isFinishing()) progressDialog.dismiss();
-				if (enhanced == null) {
-					android.widget.Toast.makeText(this, getString(R.string.ai_enhance_failed, failure), android.widget.Toast.LENGTH_LONG).show();
-					return;
-				}
-				ImageView preview = new ImageView(this);
-				preview.setAdjustViewBounds(true);
-				preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-				preview.setImageBitmap(enhanced);
-				int max = (int) (getResources().getDisplayMetrics().widthPixels * 0.88f);
-				preview.setMaxWidth(max);
-				new AlertDialog.Builder(this)
-						.setTitle(R.string.ai_enhance_result)
-						.setView(preview)
-						.setPositiveButton(R.string.ai_enhance_save, (d, w) -> saveEnhancedImage(enhanced))
-						.setNegativeButton(R.string.close, (d, w) -> enhanced.recycle())
-						.setOnCancelListener(d -> enhanced.recycle())
-						.show();
-			});
-		});
-	}
-
-	private void saveEnhancedImage(Bitmap bitmap) {
-		try {
-			ContentValues values = new ContentValues();
-			values.put(MediaStore.Images.Media.DISPLAY_NAME, "Orfeusz_AI_" + System.currentTimeMillis() + ".jpg");
-			values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-			if (Build.VERSION.SDK_INT >= 29) values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Orfeusz");
-			Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-			if (uri == null) throw new IllegalStateException("MediaStore insert failed");
-			try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-				if (out == null || !bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) throw new IllegalStateException("Image save failed");
-			}
-			android.widget.Toast.makeText(this, R.string.ai_enhance_saved, android.widget.Toast.LENGTH_LONG).show();
-		} catch (Exception e) {
-			android.util.Log.e("OrfeuszAI", "Could not save enhanced image", e);
-			android.widget.Toast.makeText(this, R.string.ai_enhance_save_failed, android.widget.Toast.LENGTH_LONG).show();
-		}
-	}
-
-
 	private void sendSelectedImage(Uri uri) {
 		if(activePrivatePartner==null||!ensureCallSign())return;
 		try {
@@ -2029,7 +1937,7 @@ public class MainActivity extends AppCompatActivity {
 		float scale=Math.min(320f/source.getWidth(),320f/source.getHeight());int w=Math.max(1,Math.round(source.getWidth()*scale)),h=Math.max(1,Math.round(source.getHeight()*scale));
 		Bitmap fitted=Bitmap.createScaledBitmap(source,w,h,true);Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);c.drawBitmap(fitted,(320-w)/2f,(320-h)/2f,paint);fitted.recycle();
 		try{
-			for(int pass=0;pass<12;pass++){
+			for(int pass=0,inner=320;pass<12;pass++){
 				List<byte[]> list=new ArrayList<>();boolean all=true;
 				for(int t=0;t<4;t++){
 					Bitmap part=Bitmap.createBitmap(canvas,(t%2)*160,(t/2)*160,160,160);ByteArrayOutputStream out=new ByteArrayOutputStream();boolean ok=false;
@@ -2037,7 +1945,7 @@ public class MainActivity extends AppCompatActivity {
 					part.recycle();list.add(out.toByteArray());if(!ok)all=false;
 				}
 				if(all)return list;
-				Bitmap smaller=Bitmap.createScaledBitmap(canvas,256,256,true);canvas.recycle();canvas=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);c=new Canvas(canvas);c.drawColor(Color.rgb(105,105,105));c.drawBitmap(smaller,null,new android.graphics.Rect(0,0,320,320),paint);smaller.recycle();
+				inner=Math.max(96,Math.round(inner*0.82f)); Bitmap smaller=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565); Canvas nc=new Canvas(smaller); nc.drawColor(Color.rgb(105,105,105)); nc.drawBitmap(canvas,null,new android.graphics.Rect((320-inner)/2,(320-inner)/2,(320+inner)/2,(320+inner)/2),paint); canvas.recycle(); canvas=smaller; c=nc;
 			}
 			throw new IllegalStateException("Could not compress raster tiles for radio");
 		}finally{if(!canvas.isRecycled())canvas.recycle();}
