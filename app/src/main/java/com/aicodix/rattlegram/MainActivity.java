@@ -2222,13 +2222,16 @@ public class MainActivity extends AppCompatActivity {
 		if (imageTransmitId == null || imageTransmitPartner == null || imageTransmitEncoded == null) return;
 		List<String> saved = loadPrivateMessages(imageTransmitPartner);
 		for (int i = 0; i < saved.size(); i++) {
-			String[] fields = saved.get(i).split("\\|", 4);
+			String[] fields = saved.get(i).split("\\|", 7);
 			if (fields.length < 3 || !fields[1].equalsIgnoreCase(imageTransmitId) || !fields[0].equals("O")) continue;
 			String status = completed ? "DONE" : "TX";
 			int sent = completed ? imageTransmitTotal : imageTransmitSentCount;
-			saved.set(i, encodePrivateItem("O", imageTransmitId,
+			String updated = encodePrivateItem("O", imageTransmitId,
 					PRIVATE_IMAGE_PREFIX + status + "|" + sent + "|" + imageTransmitTotal + "|" + imageTransmitEncoded,
-					completed ? "sent" : "sending") + (fields.length >= 4 ? "|" + fields[3] : ""));
+					completed ? "sent" : "sending");
+			if (fields.length >= 6) updated += "|" + fields[5];
+			if (fields.length >= 7) updated += "|" + fields[6];
+			saved.set(i, updated);
 			savePrivateMessages(imageTransmitPartner, saved);
 			if (activePrivatePartner != null && activePrivatePartner.equalsIgnoreCase(imageTransmitPartner))
 				handler.post(() -> refreshPrivateChat());
