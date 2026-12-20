@@ -2379,8 +2379,9 @@ public class MainActivity extends AppCompatActivity {
 	private void showNoiseSettings() {
 		String[] labels = {getString(R.string.disable), getString(R.string.quarter_second),
 				getString(R.string.half_second), getString(R.string.one_second),
-				getString(R.string.two_seconds), getString(R.string.four_seconds)};
-		int[] values = {0, 1, 3, 6, 11, 22};
+				getString(R.string.one_and_half_seconds), getString(R.string.two_seconds),
+				getString(R.string.two_and_half_seconds), getString(R.string.four_seconds)};
+		int[] values = {0, 1, 3, 6, 8, 11, 14, 22};
 		int checked = 0;
 		for (int i = 0; i < values.length; i++) if (noiseSymbols == values[i]) checked = i;
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
