@@ -48,9 +48,6 @@
     <string name="source_camcorder">Kameramikrofon</string>
     <string name="source_voice_recognition">Beszédfelismerési hangforrás</string>
     <string name="source_unprocessed">Nyers hang</string>
-    <string name="ptt_audio_settings">PTT mikrofon és VOX hang</string>
-    <string name="ptt_mic_gain_value">Mikrofonerősítés: %1$.1fx</string>
-    <string name="ptt_vox_wake_tone">VOX ébresztőhang küldése a PTT lenyomásakor</string>
     <string name="leading_noise">VOX nyitás</string>
     <string name="vox_settings">VOX beállítások</string>
     <string name="vox_opening_time">VOX nyitási idő</string>
@@ -166,13 +163,4 @@ A készülék tartós tárhelyére kizárólag a dekódolt szöveges üzenetek k
     <string name="ping_response">Pingválasz érkezett</string>
     <string name="audio_level_meter">HANGSZINT</string>
     <string name="receive_signal_meter">VÉTELI JELSZINT</string>
-    <string name="ptt_key_title">Fizikai PTT gomb</string>
-    <string name="ptt_key_prompt">Nyomd meg a PTT-re használni kívánt fizikai gombot. Nyomva tartva ad, felengedéskor leáll.</string>
-    <string name="ptt_key_press_now">Most nyomd meg a kívánt fizikai gombot.</string>
-    <string name="ptt_key_capture">Gomb kiválasztása</string>
-    <string name="ptt_key_clear">Gomb törlése</string>
-    <string name="ptt_key_not_set">Nincs beállítva</string>
-    <string name="ptt_key_current">Kiválasztott gomb: %1$s</string>
-    <string name="ptt_key_saved">PTT gomb elmentve: %1$s</string>
-    <string name="ptt_key_forbidden">A hívásbontó gomb nem használható PTT-re.</string>
 </resources>
