@@ -868,7 +868,7 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void playReceivedSpeech(short[] samples) {
-		if (samples == null || samples.length == 0 || recordRate <= 0) return;
+		if (pttActive || samples == null || samples.length == 0 || recordRate <= 0) return;
 		boostMediaVolumeForReceivedSpeech();
 		try {
 			if (receivedSpeechTrack == null || receivedSpeechTrack.getState() != AudioTrack.STATE_INITIALIZED
@@ -887,6 +887,7 @@ public class MainActivity extends AppCompatActivity {
 					if (speaker != null && !receivedSpeechTrack.setPreferredDevice(speaker))
 						android.util.Log.w("OrfeuszVoiceRx", "Built-in speaker route preference rejected");
 				}
+			if (pttActive) return;
 			int channels = recordChannel == 0 ? 1 : 2;
 			int count = samples.length / channels;
 			if (channels == 1) {
