@@ -38,6 +38,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.net.Uri;
 import android.provider.DocumentsContract;
+import android.provider.MediaStore;
 import android.database.Cursor;
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -1196,7 +1197,17 @@ public class MainActivity extends AppCompatActivity {
 				if (selected == null && data.getClipData() != null && data.getClipData().getItemCount() > 0)
 					selected = data.getClipData().getItemAt(0).getUri();
 				if (selected == null && data.getDataString() != null) selected = Uri.parse(data.getDataString());
-				if (selected != null) sendSelectedImage(selected);
+				if (selected != null) {
+					// Persist the grant when the selected provider supports it; Photo Picker grants remain temporary.
+					int grantFlags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+					try {
+						if ((data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0)
+							getContentResolver().takePersistableUriPermission(selected, grantFlags);
+					} catch (SecurityException ignored) { }
+					sendSelectedImage(selected);
+				} else {
+					android.widget.Toast.makeText(this, "A képválasztó nem adott vissza képfájlt.", android.widget.Toast.LENGTH_LONG).show();
+				}
 			}
 			return;
 		}
@@ -1805,12 +1816,27 @@ public class MainActivity extends AppCompatActivity {
 			android.widget.Toast.makeText(this, R.string.image_private_only, android.widget.Toast.LENGTH_SHORT).show();
 			return;
 		}
-		// GET_CONTENT is more compatible with MIUI/Xiaomi gallery providers than OPEN_DOCUMENT.
-		Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-		intent.addCategory(Intent.CATEGORY_OPENABLE);
-		intent.setType("image/*");
-		intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-		startActivityForResult(Intent.createChooser(intent, getString(R.string.image_picker_title)), IMAGE_PICK_REQUEST);
+		try {
+			Intent intent;
+			if (Build.VERSION.SDK_INT >= 33) {
+				// Use Android's system Photo Picker instead of MIUI Gallery's provider URI.
+				intent = new Intent(MediaStore.ACTION_PICK_IMAGES);
+				intent.setType("image/*");
+			} else {
+				// SAF returns a document URI with an explicit read grant.
+				intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+				intent.addCategory(Intent.CATEGORY_OPENABLE);
+				intent.setType("image/*");
+				intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+			}
+			startActivityForResult(intent, IMAGE_PICK_REQUEST);
+		} catch (android.content.ActivityNotFoundException e) {
+			Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+			fallback.addCategory(Intent.CATEGORY_OPENABLE);
+			fallback.setType("image/*");
+			fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+			startActivityForResult(Intent.createChooser(fallback, getString(R.string.image_picker_title)), IMAGE_PICK_REQUEST);
+		}
 	}
 
 	private void sendSelectedImage(Uri uri) {
