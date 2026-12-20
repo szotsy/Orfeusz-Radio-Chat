@@ -2451,8 +2451,17 @@ public class MainActivity extends AppCompatActivity {
 			}
 		}
 		if (retry.isEmpty()) return;
-		// Show a human-readable status in the chat; never expose the internal NACK command.
-		addLine(sender, "A kép hiányosan érkezett meg. A hiányzó képcsomagok újraküldése folyamatban.");
+		// Store the human-readable notice in this private conversation. Do not call
+		// addLine(): it appends to the group-chat adapter and can corrupt private scroll.
+		if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) {
+			List<String> saved = loadPrivateMessages(sender);
+			saved.add(encodePrivateItemWithTimestamp("S",
+					UUID.randomUUID().toString().replace("-", "").substring(0, 8),
+					"A kép hiányosan érkezett meg. A hiányzó képcsomagok újraküldése folyamatban.",
+					"received", null));
+			savePrivateMessages(sender, saved);
+			refreshPrivateChat();
+		}
 		if (imageSending) {
 			imageTransmitQueue.addAll(retry);
 			return;
@@ -2785,7 +2794,8 @@ public class MainActivity extends AppCompatActivity {
 				privateDisplayMessages.add(DATE_MARKER + itemDate);
 				previousDate = itemDate;
 			}
-			String sender = parts[0].equals("O") ? (callSign == null ? "" : callSign.trim()) : activePrivatePartner;
+			String sender = parts[0].equals("O") ? (callSign == null ? "" : callSign.trim())
+					: (parts[0].equals("S") ? "ORFEUSZ" : activePrivatePartner);
 			String sentTime = "";
 			String quality = null;
 			// Stored layout: direction|id|body|state|date|timestamp|quality.
@@ -2795,8 +2805,9 @@ public class MainActivity extends AppCompatActivity {
 				catch (NumberFormatException legacyQuality) { quality = parts[5]; }
 			}
 			if (parts.length >= 7) quality = parts[6];
-			String entry = getString(R.string.title_message, sentTime, sender,
-					parts[0].equals("O") ? getString(R.string.transmitted) : getString(R.string.received), decodePrivateBody(item));
+			String messageInfo = parts[0].equals("S") ? "Figyelmeztetés"
+					: (parts[0].equals("O") ? getString(R.string.transmitted) : getString(R.string.received));
+			String entry = getString(R.string.title_message, sentTime, sender, messageInfo, decodePrivateBody(item));
 			privateDisplayMessages.add((parts[0].equals("O") ? OUTGOING_MARKER + (parts.length >= 4 && parts[3].equals("delivered") ? DELIVERED_MARKER : "") : "")
 					+ qualityPrefix(quality) + entry);
 		}
