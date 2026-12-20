@@ -1,5 +1,5 @@
 name: Build Orfeusz debug APK
-# Rebuild after Xiaomi Photo Picker, HEIF decoding and software bitmap, readable image display, gallery selection and receive-timeout fixes.
+# Rebuild after image receive retry limit and terminal failure-state fixes.
 
 on:
   push:
