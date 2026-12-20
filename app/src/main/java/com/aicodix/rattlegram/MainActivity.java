@@ -1190,7 +1190,16 @@ public class MainActivity extends AppCompatActivity {
 	@Override
 	protected void onActivityResult(int requestCode, int resultCode, Intent data) {
 		super.onActivityResult(requestCode, resultCode, data);
-		if (requestCode == IMAGE_PICK_REQUEST) { if (resultCode == RESULT_OK && data != null && data.getData() != null) sendSelectedImage(data.getData()); return; }
+		if (requestCode == IMAGE_PICK_REQUEST) {
+			if (resultCode == RESULT_OK && data != null) {
+				Uri selected = data.getData();
+				if (selected == null && data.getClipData() != null && data.getClipData().getItemCount() > 0)
+					selected = data.getClipData().getItemAt(0).getUri();
+				if (selected == null && data.getDataString() != null) selected = Uri.parse(data.getDataString());
+				if (selected != null) sendSelectedImage(selected);
+			}
+			return;
+		}
 		if (requestCode != ARCHIVE_TREE_REQUEST || resultCode != RESULT_OK || data == null || data.getData() == null) return;
 		Uri tree = data.getData();
 		try {
@@ -1745,10 +1754,12 @@ public class MainActivity extends AppCompatActivity {
 			android.widget.Toast.makeText(this, R.string.image_private_only, android.widget.Toast.LENGTH_SHORT).show();
 			return;
 		}
-		Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+		// GET_CONTENT is more compatible with MIUI/Xiaomi gallery providers than OPEN_DOCUMENT.
+		Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
 		intent.addCategory(Intent.CATEGORY_OPENABLE);
 		intent.setType("image/*");
-		startActivityForResult(intent, IMAGE_PICK_REQUEST);
+		intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+		startActivityForResult(Intent.createChooser(intent, getString(R.string.image_picker_title)), IMAGE_PICK_REQUEST);
 	}
 
 	private void sendSelectedImage(Uri uri) {
@@ -1798,6 +1809,7 @@ public class MainActivity extends AppCompatActivity {
 			imageSending = true; stopListening(); continueImageTransmission();
 			android.widget.Toast.makeText(this, getString(R.string.image_sending, jpeg.length, packets.size()), android.widget.Toast.LENGTH_LONG).show();
 		} catch (Exception e) {
+			android.util.Log.e("OrfeuszImage", "Selected image could not be prepared: " + uri, e);
 			android.widget.Toast.makeText(this, R.string.image_send_failed, android.widget.Toast.LENGTH_LONG).show();
 		}
 	}
