@@ -2141,7 +2141,15 @@ public class MainActivity extends AppCompatActivity {
 			return;
 		}
 		transfer.retryCount++;
-		transmitRawPayload("ORIMGNACK1|" + imageId);
+		StringBuilder missing = new StringBuilder();
+		for (int i = 0; i < transfer.chunks.length; i++) {
+			if (transfer.chunks[i] == null) {
+				if (missing.length() > 0) missing.append(",");
+				missing.append(i);
+			}
+		}
+		// "*" means every fragment arrived but the assembled JPEG failed CRC/validation.
+		transmitRawPayload("ORIMGNACK1|" + imageId + "|" + (missing.length() == 0 ? "*" : missing.toString()));
 		transfer.timeout = () -> scheduleIncomingImageRetry(key, sender, imageId, transfer);
 		handler.postDelayed(transfer.timeout, 20000L);
 	}
@@ -2420,15 +2428,34 @@ public class MainActivity extends AppCompatActivity {
 		notifyForMessage();
 	}
 	private void handlePrivateImageNack(String sender, String wire) {
-		String[] parts=wire.split("\\|",2);
-		if(parts.length!=2||!parts[1].matches("[A-Fa-f0-9]{8}"))return;
-		List<String> retry=outgoingImagePackets.get(parts[1].toUpperCase(Locale.ROOT));
-		if(retry==null||retry.isEmpty())return;
-		// A missing fragment invalidates the whole JPEG; resend the complete small
-		// transfer so the receiver can safely rebuild it without fragment ambiguity.
-		if(imageSending){imageTransmitQueue.addAll(retry);return;}
-		imageTransmitQueue.clear();imageTransmitQueue.addAll(retry);
-		imageSending=true;stopListening();continueImageTransmission();
+		String[] parts = wire.split("\\|", 3);
+		if (parts.length < 2 || !parts[1].matches("[A-Fa-f0-9]{8}")) return;
+		List<String> packets = outgoingImagePackets.get(parts[1].toUpperCase(Locale.ROOT));
+		if (packets == null || packets.isEmpty()) return;
+		List<String> retry = new ArrayList<>();
+		if (parts.length < 3 || parts[2].equals("*")) {
+			retry.addAll(packets);
+		} else {
+			for (String value : parts[2].split(",")) {
+				try {
+					int sequence = Integer.parseInt(value);
+					if (sequence >= 0 && sequence < packets.size() && !retry.contains(packets.get(sequence)))
+						retry.add(packets.get(sequence));
+				} catch (NumberFormatException ignored) { return; }
+			}
+		}
+		if (retry.isEmpty()) return;
+		// Show a human-readable status in the chat; never expose the internal NACK command.
+		addLine(sender, "A kép hiányosan érkezett meg. A hiányzó képcsomagok újraküldése folyamatban.");
+		if (imageSending) {
+			imageTransmitQueue.addAll(retry);
+			return;
+		}
+		imageTransmitQueue.clear();
+		imageTransmitQueue.addAll(retry);
+		imageSending = true;
+		stopListening();
+		continueImageTransmission();
 	}
 	private void handlePrivateImageAck(String sender, String wire) {
 		String[] parts = wire.split("\\|", 2);
