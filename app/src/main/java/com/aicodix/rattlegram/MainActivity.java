@@ -2123,7 +2123,7 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void receiveCompactPrivateImageChunk(String sender, String wire) {
-		String[] fields=wire.split("\\\\|",7);
+		String[] fields=wire.split("\\|",7);
 		if(fields.length!=7||!fields[1].equalsIgnoreCase(callSign))return;
 		String legacy="ORIMG1|"+fields[2]+"|"+fields[3]+"|"+fields[4]+"|"+fields[5]+"|"+fields[6];
 		receivePrivateImageChunk(sender,legacy);
