@@ -2005,7 +2005,7 @@ public class MainActivity extends AppCompatActivity {
 			try { jpeg = compressRadioImage(src); } finally { src.recycle(); }
 			String id=UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase(Locale.ROOT);
 			String encoded=android.util.Base64.encodeToString(jpeg,android.util.Base64.NO_WRAP);
-			final int chunkSize=120;
+			final int chunkSize=110;
 			int total=(encoded.length()+chunkSize-1)/chunkSize;
 			if(total<1||total>24)throw new IllegalStateException("A kép túl nagy a rádiós átvitelhez.");
 			CRC32 crc=new CRC32();crc.update(jpeg);
