@@ -491,7 +491,7 @@ public class MainActivity extends AppCompatActivity {
 	private NoiseSuppressor pttNoiseSuppressor;
 	private AutomaticGainControl pttAutomaticGainControl;
 	private float pttMicGain = 2.0f;
-	private boolean pttWakeToneEnabled = true;
+	private boolean pttWakeToneEnabled = false;
 	private static final int ROUTE_AUTO = 0;
 	private static final int ROUTE_JACK = 1;
 	private static final int ROUTE_INTERNAL = 2;
@@ -853,7 +853,7 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private boolean passesVoiceSquelch(short[] samples) {
-		if (samples == null || samples.length == 0) return false;
+		if (samples == null || samples.length == 0 || !looksLikeSpeech(samples)) return false;
 		int channels = recordChannel == 0 ? 1 : 2;
 		int count = samples.length / channels;
 		if (count <= 0) return false;
@@ -1408,26 +1408,6 @@ public class MainActivity extends AppCompatActivity {
 				short[] frame = new short[Math.max(320, rate / 25)];
 				
 				try {
-					if (pttWakeToneEnabled && pttActive) {
-						// Longer, stronger VOX wake burst for radios with slower/noisier VOX.
-						int toneLength = Math.max(1, rate * 3 / 5);
-						short[] wakeTone = new short[toneLength];
-						for (int i = 0; i < toneLength; i++) {
-							double fade = Math.min(1.0, Math.min(i / Math.max(1.0, rate * 0.015),
-								(toneLength - i) / Math.max(1.0, rate * 0.015)));
-							wakeTone[i] = (short)(10500.0 * fade * Math.sin(2.0 * Math.PI * 2500.0 * i / rate));
-						}
-						int sent = 0;
-						while (pttActive && sent < wakeTone.length) {
-							int n = output.write(wakeTone, sent, wakeTone.length - sent, AudioTrack.WRITE_BLOCKING);
-							if (n <= 0) break;
-							sent += n;
-						}
-						if (pttActive) {
-							short[] voxSettle = new short[Math.max(1, rate * 15 / 100)];
-						output.write(voxSettle, 0, voxSettle.length, AudioTrack.WRITE_BLOCKING);
-						}
-					}
 					while (pttActive && pttRecord == input && pttTrack == output) {
 						int count = input.read(frame, 0, frame.length, AudioRecord.READ_BLOCKING);
 						if (count < 0) break;
@@ -1933,7 +1913,7 @@ public class MainActivity extends AppCompatActivity {
 			messageSoundEnabled = pref.getBoolean("messageSoundEnabled", true);
 			audioRouteMode = pref.getInt("audioRouteMode", ROUTE_AUTO);
 			pttMicGain = Math.max(1.0f, Math.min(5.0f, pref.getFloat("pttMicGain", 2.0f)));
-			pttWakeToneEnabled = pref.getBoolean("pttWakeToneEnabled", true);
+			pttWakeToneEnabled = false;
 			vibrationDuration = pref.getInt("vibrationDuration", 180);
 			vibrationPause = pref.getInt("vibrationPause", 120);
 			vibrationRepeats = pref.getInt("vibrationRepeats", 2);
