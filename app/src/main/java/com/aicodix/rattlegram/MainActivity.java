@@ -96,6 +96,7 @@ import com.aicodix.rattlegram.databinding.ActivityMainBinding;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -475,6 +476,10 @@ public class MainActivity extends AppCompatActivity {
 	private int previousMediaVolume = -1;
 	private boolean mediaVolumeBoostActive;
 	private volatile boolean digitalReceiveActive;
+	// Hold a short receive pre-roll so a modem sync/preamble can be classified before audio playback.
+	private final ArrayDeque<short[]> pendingVoiceFrames = new ArrayDeque<>();
+	private static final int VOICE_PREROLL_FRAMES = 6;
+	private volatile long digitalMuteUntilMs;
 	// Analogue receive squelch: open above this PCM RMS level, close with hysteresis.
 	private static final double VOICE_SQUELCH_OPEN_RMS = 700.0;
 	private static final double VOICE_SQUELCH_CLOSE_RMS = 480.0;
@@ -623,13 +628,20 @@ public class MainActivity extends AppCompatActivity {
 			long receiveNow = android.os.SystemClock.elapsedRealtime();
 			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
 				updateReceiveLevel(recordBuffer);
-				// Analogue squelch: suppress idle hiss and open only when the
-				// received radio level rises above the configured minimum.
-				if (!digitalReceiveActive && !pttActive && passesVoiceSquelch(recordBuffer))
-					playReceivedSpeech(recordBuffer);
-				else {
-					voiceSquelchOpen = false;
-					stopReceivedSpeechPlayback();
+				// Delay analogue playback by 300 ms. The modem synchronizer needs
+				// its initial OFDM symbol to identify a digital burst; immediate
+				// playback leaks that preamble before STATUS_SYNC can mute it.
+				pendingVoiceFrames.addLast(Arrays.copyOf(recordBuffer, recordBuffer.length));
+				while (pendingVoiceFrames.size() > VOICE_PREROLL_FRAMES) {
+					short[] candidate = pendingVoiceFrames.removeFirst();
+					long now = android.os.SystemClock.elapsedRealtime();
+					if (!digitalReceiveActive && now >= digitalMuteUntilMs
+							&& !pttActive && passesVoiceSquelch(candidate)) {
+						playReceivedSpeech(candidate);
+					} else {
+						voiceSquelchOpen = false;
+						stopReceivedSpeechPlayback();
+					}
 				}
 				return;
 			}
@@ -644,8 +656,14 @@ public class MainActivity extends AppCompatActivity {
 			// SYNC is the modem's positive indication that a digital transmission
 			// has been detected. Keep muting through intermediate OKAY frames until
 			// the decoder reports a terminal state, so modem audio never reaches the speaker.
-			boolean digitalFrame = digitalReceiveActive || status == STATUS_SYNC
+			boolean modemActivity = status == STATUS_SYNC || status == STATUS_FAIL
 					|| status == STATUS_DONE || status == STATUS_NOPE || status == STATUS_PING;
+			if (modemActivity) {
+				pendingVoiceFrames.clear();
+				digitalMuteUntilMs = android.os.SystemClock.elapsedRealtime() + 1200L;
+			}
+			boolean digitalFrame = digitalReceiveActive || modemActivity
+					|| android.os.SystemClock.elapsedRealtime() < digitalMuteUntilMs;
 			if (status == STATUS_SYNC) digitalReceiveActive = true;
 			// Apply the same level-based analogue squelch after modem decoding.
 			// Digital modem frames stay muted; PTT transmission takes priority.
@@ -722,6 +740,9 @@ public class MainActivity extends AppCompatActivity {
 			if (status == STATUS_DONE || status == STATUS_FAIL || status == STATUS_NOPE
 					|| status == STATUS_PING || status == STATUS_HEAP) {
 				digitalReceiveActive = false;
+				voiceSquelchOpen = false;
+				pendingVoiceFrames.clear();
+				stopReceivedSpeechPlayback();
 			}
 		}
 	};
@@ -1922,7 +1943,7 @@ public class MainActivity extends AppCompatActivity {
 			pttMicGain = Math.max(1.0f, Math.min(5.0f, pref.getFloat("pttMicGain", 2.0f)));
 			// The radio VOX needs the short wake burst before microphone speech.
 			// Respect the user's setting; keep it enabled on fresh installations.
-			pttWakeToneEnabled = pref.getBoolean("pttWakeToneEnabled", true);
+			pttWakeToneEnabled = true; // Mandatory VOX opening burst, always routed to the radio jack.
 			vibrationDuration = pref.getInt("vibrationDuration", 180);
 			vibrationPause = pref.getInt("vibrationPause", 120);
 			vibrationRepeats = pref.getInt("vibrationRepeats", 2);
@@ -3002,14 +3023,15 @@ public class MainActivity extends AppCompatActivity {
 		CheckBox wakeTone = new CheckBox(this);
 		wakeTone.setText(R.string.ptt_vox_wake_tone);
 		wakeTone.setTextColor(getColor(R.color.white));
-		wakeTone.setChecked(pttWakeToneEnabled);
+		wakeTone.setChecked(true);
+		wakeTone.setEnabled(false);
 		panel.addView(wakeTone);
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
 				.setTitle(R.string.ptt_audio_settings)
 				.setView(panel)
 				.setPositiveButton(R.string.okay, (dialog, which) -> {
 					pttMicGain = 1.0f + gain.getProgress() / 10.0f;
-					pttWakeToneEnabled = wakeTone.isChecked();
+					pttWakeToneEnabled = true;
 					storeSettings();
 				}).setNegativeButton(R.string.cancel, null).show();
 	}
