@@ -1652,6 +1652,40 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 
+	private void showArchiveSettings() {
+		SharedPreferences prefs = getPreferences(Context.MODE_PRIVATE);
+		String treeValue = prefs.getString(ARCHIVE_URI_KEY, null);
+		String folderLabel = "Nincs kiválasztva";
+		if (treeValue != null) {
+			try {
+				String treeId = DocumentsContract.getTreeDocumentId(Uri.parse(treeValue));
+				int separator = treeId.indexOf(':');
+				folderLabel = separator >= 0 ? treeId.substring(separator + 1) : treeId;
+				if (folderLabel.isEmpty()) folderLabel = "A kiválasztott mappa";
+			} catch (Exception ignored) { folderLabel = "A kiválasztott mappa"; }
+		}
+		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
+			.setTitle("Beszélgetések biztonsági mentése")
+			.setMessage("Mentési mappa: " + folderLabel + "\n\nAz elküldött és beérkezett beszélgetések automatikusan, titkosítva mentődnek ebbe a mappába. Másik készüléken a visszaállításhoz ugyanazt a hívójelet kell megadni.")
+			.setPositiveButton(treeValue == null ? "Mappa kiválasztása" : "Mappa módosítása", (d, w) -> {
+				Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+				intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+				startActivityForResult(intent, ARCHIVE_TREE_REQUEST);
+			})
+			.setNeutralButton("Mentés most", (d, w) -> {
+				if (prefs.getString(ARCHIVE_URI_KEY, null) == null) {
+					requestArchiveFolder();
+				} else if (callSign == null || callSign.trim().isEmpty()) {
+					showStartupCallSignDialog();
+				} else {
+					saveConversationArchive();
+					new AlertDialog.Builder(this, R.style.Theme_AlertDialog).setMessage("A biztonsági mentés elindult.").setPositiveButton("Rendben", null).show();
+				}
+			})
+			.setNegativeButton("Bezárás", null)
+			.show();
+	}
+
 	private void requestArchiveFolder() {
 		if (getPreferences(Context.MODE_PRIVATE).getString(ARCHIVE_URI_KEY, null) != null) {
 			tryRestoreArchive();
