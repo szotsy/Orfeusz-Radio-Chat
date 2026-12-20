@@ -1432,6 +1432,7 @@ public class MainActivity extends AppCompatActivity {
 						pttActive = false;
 						if (binding != null) {
 							binding.pttButton.setIconResource(R.drawable.or_ptt_mic);
+		updatePttButtonVisibility();
 							binding.pttButton.setContentDescription(getString(R.string.ptt_hold_to_talk));
 							binding.pttButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.or_surface_high)));
 							startListening();
@@ -2872,6 +2873,11 @@ public class MainActivity extends AppCompatActivity {
 		dialog.show();
 	}
 
+	private void updatePttButtonVisibility() {
+		if (binding == null || binding.pttButton == null) return;
+		binding.pttButton.setVisibility(configuredPttKeyCode == KeyEvent.KEYCODE_UNKNOWN ? View.VISIBLE : View.GONE);
+	}
+
 	private void showPttKeySettings() {
 		String selected = configuredPttKeyCode == KeyEvent.KEYCODE_UNKNOWN ? getString(R.string.ptt_key_not_set) : KeyEvent.keyCodeToString(configuredPttKeyCode);
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
@@ -2889,6 +2895,7 @@ public class MainActivity extends AppCompatActivity {
 						}
 					if (keyCode == KeyEvent.KEYCODE_UNKNOWN || keyCode == KeyEvent.KEYCODE_POWER || keyCode == KeyEvent.KEYCODE_HOME || keyCode == KeyEvent.KEYCODE_BACK) return true;
 					configuredPttKeyCode = keyCode;
+					updatePttButtonVisibility();
 					getPreferences(Context.MODE_PRIVATE).edit().putInt("or_physical_ptt_key", keyCode).apply();
 					capturingPttKey = false; d.dismiss();
 					android.widget.Toast.makeText(this, getString(R.string.ptt_key_saved, KeyEvent.keyCodeToString(keyCode)), android.widget.Toast.LENGTH_LONG).show();
@@ -2897,6 +2904,7 @@ public class MainActivity extends AppCompatActivity {
 					capture.setOnCancelListener(d -> capturingPttKey = false); capture.show();
 				}).setNeutralButton(R.string.ptt_key_clear, (dialog, which) -> {
 					configuredPttKeyCode = KeyEvent.KEYCODE_UNKNOWN;
+					updatePttButtonVisibility();
 					getPreferences(Context.MODE_PRIVATE).edit().remove("or_physical_ptt_key").apply();
 				}).setNegativeButton(R.string.close, null).show();
 	}
