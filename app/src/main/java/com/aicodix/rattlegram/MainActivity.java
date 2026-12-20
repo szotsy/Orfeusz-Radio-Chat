@@ -2320,7 +2320,7 @@ public class MainActivity extends AppCompatActivity {
 			handler.postDelayed(() -> {
 				transmitRawPayload("ORMSG1|A|" + parts[3]);
 				handler.postDelayed(() -> resendLastPrivateMessage(sender), 2500L);
-			}, 900L);
+			}, 1800L);
 			return;
 		}
 		if ("ORCTRL1|GPS|P".equals(parts[4])) {
@@ -2340,7 +2340,7 @@ public class MainActivity extends AppCompatActivity {
 					}
 					if (best != null) sendPrivateMessage(sender, String.format(Locale.US, "ORGPS1|%.6f|%.6f", best.getLatitude(), best.getLongitude()));
 				} catch (SecurityException ignored) { }
-			}, 900L);
+			}, 1800L);
 			return;
 		}
 		if (parts[4].startsWith("ORGPS1|")) {
@@ -2361,7 +2361,7 @@ public class MainActivity extends AppCompatActivity {
 					if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
 				}
 			} catch (NumberFormatException ignored) { }
-			handler.postDelayed(() -> transmitRawPayload("ORMSG1|A|" + parts[3]), 900L);
+			handler.postDelayed(() -> transmitRawPayload("ORMSG1|A|" + parts[3]), 1800L);
 			return;
 		}
 		addPartner(sender);
@@ -2377,7 +2377,7 @@ public class MainActivity extends AppCompatActivity {
 		}
 		if (activePrivatePartner == null || !sender.equalsIgnoreCase(activePrivatePartner)) openPrivateChat(sender);
 		else refreshPrivateChat();
-		handler.postDelayed(() -> transmitRawPayload("ORMSG1|A|" + parts[3]), 900L);
+		handler.postDelayed(() -> transmitRawPayload("ORMSG1|A|" + parts[3]), 1800L);
 		notifyForMessage();
 	}
 	private void handlePrivateAck(String sender, String wire) {
@@ -2471,7 +2471,7 @@ public class MainActivity extends AppCompatActivity {
 		boolean sharingAllowed = getPreferences(Context.MODE_PRIVATE).getBoolean("or_gps_sharing_enabled", true);
 		if (!sharingAllowed) return;
 		addLine(requester, getString(R.string.gps_request_notice, requester));
-		handler.postDelayed(this::requestLocationForSharing, 900L);
+		handler.postDelayed(this::requestLocationForSharing, 1800L);
 	}
 	private void openPrivateChat(String partner) {
 		if (partner == null || partner.trim().isEmpty()) return;
