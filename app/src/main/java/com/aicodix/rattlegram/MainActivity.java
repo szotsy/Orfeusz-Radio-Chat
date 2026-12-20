@@ -92,6 +92,7 @@ import android.widget.NumberPicker;
 import android.widget.TextView;
 import android.widget.CheckBox;
 import android.widget.SeekBar;
+import android.widget.ProgressBar;
 
 import com.aicodix.rattlegram.databinding.ActivityMainBinding;
 
@@ -319,7 +320,7 @@ public class MainActivity extends AppCompatActivity {
 			boolean imageMessage = body.startsWith(PRIVATE_IMAGE_PREFIX);
 			boolean imageDecodeFailed = false;
 			if (messageImage != null) {
-				if (imageMessage) { try { byte[] bytes = android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()), android.util.Base64.DEFAULT); Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length); if (bmp == null) throw new IllegalArgumentException("Invalid image"); messageImage.setImageBitmap(bmp); android.util.DisplayMetrics metrics = getResources().getDisplayMetrics(); int screenWidth = getResources().getDisplayMetrics().widthPixels; int maxWidth = Math.min((int) (320 * metrics.density), (int) (screenWidth * 0.70f) - (int) (28 * metrics.density)); int maxHeight = (int) (480 * metrics.density); float scale = Math.min(3.0f, Math.min((float) Math.max(1, maxWidth) / bmp.getWidth(), (float) maxHeight / bmp.getHeight())); android.widget.LinearLayout.LayoutParams imageParams = new android.widget.LinearLayout.LayoutParams(Math.max(1, Math.round(bmp.getWidth() * scale)), Math.max(1, Math.round(bmp.getHeight() * scale))); imageParams.topMargin = (int) (4 * metrics.density); messageImage.setLayoutParams(imageParams); messageImage.setVisibility(View.VISIBLE); } catch (Exception ignored) { imageDecodeFailed = true; messageImage.setVisibility(View.GONE); } }
+				if (imageMessage) { try { byte[] bytes = android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()), android.util.Base64.DEFAULT); Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length); if (bmp == null) throw new IllegalArgumentException("Invalid image"); messageImage.setImageBitmap(bmp); android.util.DisplayMetrics metrics = getResources().getDisplayMetrics(); int screenWidth = getResources().getDisplayMetrics().widthPixels; int maxWidth = Math.min((int) (320 * metrics.density), (int) (screenWidth * 0.70f) - (int) (28 * metrics.density)); int maxHeight = (int) (480 * metrics.density); float scale = Math.min(3.0f, Math.min((float) Math.max(1, maxWidth) / bmp.getWidth(), (float) maxHeight / bmp.getHeight())); android.widget.LinearLayout.LayoutParams imageParams = new android.widget.LinearLayout.LayoutParams(Math.max(1, Math.round(bmp.getWidth() * scale)), Math.max(1, Math.round(bmp.getHeight() * scale))); imageParams.topMargin = (int) (4 * metrics.density); messageImage.setLayoutParams(imageParams); messageImage.setVisibility(View.VISIBLE); final String aiImageData = body.substring(PRIVATE_IMAGE_PREFIX.length()); messageImage.setOnLongClickListener(v -> { showAiEnhancePrompt(aiImageData); return true; }); } catch (Exception ignored) { imageDecodeFailed = true; messageImage.setVisibility(View.GONE); } }
 				else { messageImage.setImageDrawable(null); messageImage.setVisibility(View.GONE); }
 			}
 			if (imagePending) body = getString(R.string.image_receiving_label);
@@ -1851,6 +1852,101 @@ public class MainActivity extends AppCompatActivity {
 			fallback.setType("image/*");
 			fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 			startActivityForResult(Intent.createChooser(fallback, getString(R.string.image_picker_title)), IMAGE_PICK_REQUEST);
+		}
+	}
+
+
+	private final ExecutorService aiImageExecutor = Executors.newSingleThreadExecutor();
+	private volatile boolean aiImageProcessing;
+
+	private void showAiEnhancePrompt(String encodedImage) {
+		new AlertDialog.Builder(this)
+				.setTitle(R.string.ai_enhance_title)
+				.setMessage(R.string.ai_enhance_warning)
+				.setPositiveButton(R.string.ai_enhance_action, (dialog, which) -> enhanceImage(encodedImage))
+				.setNegativeButton(R.string.cancel, null)
+				.show();
+	}
+
+	private void enhanceImage(String encodedImage) {
+		if (aiImageProcessing) {
+			android.widget.Toast.makeText(this, R.string.ai_enhance_busy, android.widget.Toast.LENGTH_SHORT).show();
+			return;
+		}
+		aiImageProcessing = true;
+		final ProgressBar progress = new ProgressBar(this);
+		android.widget.LinearLayout holder = new android.widget.LinearLayout(this);
+		holder.setPadding(48, 32, 48, 24);
+		holder.addView(progress, new android.widget.LinearLayout.LayoutParams(-1, -2));
+		final AlertDialog progressDialog = new AlertDialog.Builder(this)
+				.setTitle(R.string.ai_enhance_working).setView(holder)
+				.setNegativeButton(R.string.cancel, (d, w) -> { aiImageProcessing = false; })
+				.create();
+		progressDialog.setCancelable(false);
+		progressDialog.show();
+		aiImageExecutor.execute(() -> {
+			Bitmap result = null;
+			String error = null;
+			try {
+				byte[] bytes = android.util.Base64.decode(encodedImage, android.util.Base64.DEFAULT);
+				BitmapFactory.Options bounds = new BitmapFactory.Options();
+				bounds.inJustDecodeBounds = true;
+				BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+				if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IllegalArgumentException("Invalid image");
+				int sample = 1;
+				while ((bounds.outWidth / sample) > 1024 || (bounds.outHeight / sample) > 1024) sample *= 2;
+				BitmapFactory.Options opts = new BitmapFactory.Options();
+				opts.inSampleSize = sample;
+				opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+				Bitmap source = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
+				if (source == null) throw new IllegalArgumentException("Cannot decode image");
+				try { result = RealEsrganEnhancer.enhance(this, source); }
+				finally { source.recycle(); }
+			} catch (Throwable t) {
+				android.util.Log.e("OrfeuszAI", "AI enhancement failed", t);
+				error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+			}
+			final Bitmap enhanced = result;
+			final String failure = error;
+			runOnUiThread(() -> {
+				aiImageProcessing = false;
+				if (!isFinishing()) progressDialog.dismiss();
+				if (enhanced == null) {
+					android.widget.Toast.makeText(this, getString(R.string.ai_enhance_failed, failure), android.widget.Toast.LENGTH_LONG).show();
+					return;
+				}
+				ImageView preview = new ImageView(this);
+				preview.setAdjustViewBounds(true);
+				preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+				preview.setImageBitmap(enhanced);
+				int max = (int) (getResources().getDisplayMetrics().widthPixels * 0.88f);
+				preview.setMaxWidth(max);
+				new AlertDialog.Builder(this)
+						.setTitle(R.string.ai_enhance_result)
+						.setView(preview)
+						.setPositiveButton(R.string.ai_enhance_save, (d, w) -> saveEnhancedImage(enhanced))
+						.setNegativeButton(R.string.close, (d, w) -> enhanced.recycle())
+						.setOnCancelListener(d -> enhanced.recycle())
+						.show();
+			});
+		});
+	}
+
+	private void saveEnhancedImage(Bitmap bitmap) {
+		try {
+			ContentValues values = new ContentValues();
+			values.put(MediaStore.Images.Media.DISPLAY_NAME, "Orfeusz_AI_" + System.currentTimeMillis() + ".jpg");
+			values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+			if (Build.VERSION.SDK_INT >= 29) values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Orfeusz");
+			Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+			if (uri == null) throw new IllegalStateException("MediaStore insert failed");
+			try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+				if (out == null || !bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) throw new IllegalStateException("Image save failed");
+			}
+			android.widget.Toast.makeText(this, R.string.ai_enhance_saved, android.widget.Toast.LENGTH_LONG).show();
+		} catch (Exception e) {
+			android.util.Log.e("OrfeuszAI", "Could not save enhanced image", e);
+			android.widget.Toast.makeText(this, R.string.ai_enhance_save_failed, android.widget.Toast.LENGTH_LONG).show();
 		}
 	}
 
