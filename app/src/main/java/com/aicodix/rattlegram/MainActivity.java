@@ -161,6 +161,10 @@ public class MainActivity extends AppCompatActivity {
 	private final Map<String, ImageTransfer> incomingImages = new HashMap<>();
 	private final Map<String, List<String>> outgoingImagePackets = new HashMap<>();
 	private boolean imageSending;
+	// Keep the private-chat viewport anchored while the external photo picker is open.
+	private boolean imagePickerActive;
+	private int imagePickerAnchorPosition = -1;
+	private int imagePickerAnchorTop;
 	private static final String RASTER_PREFIX = "ORRASTER2|";
 	private final Map<String, RasterTileTransfer> incomingRasterTiles = new HashMap<>();
 	private static class RasterTileTransfer {
@@ -497,8 +501,7 @@ public class MainActivity extends AppCompatActivity {
 			float density = getResources().getDisplayMetrics().density;
 			meterPaint.setShader(null);
 			meterPaint.setColor(0xffb0bec5);
-			meterPaint.setTextSize(9f * density);
-			meterPaint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+			meterPaint.setTextSize(9f * density);			meterPaint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
 			canvas.drawText(meterTitle, 1f, 9f * density, meterPaint);
 			float barTop = 13f * density, barBottom = Math.min(h, 22f * density);
 			float radius = Math.max(1f, (barBottom - barTop) / 2f);
@@ -997,8 +1000,7 @@ public class MainActivity extends AppCompatActivity {
 		while (messages.getCount() > count - 2) messages.remove(messages.getItem(0));
 		messages.add((outgoing ? OUTGOING_MARKER : "") + qualityPrefix(quality) + str);
 		if (outgoing && !str.startsWith(LOCATION_MARKER)) {
-			conversationPrefs().edit().putLong("or_last_group_outgoing_at", System.currentTimeMillis()).apply();
-			scheduleResendHint();
+			conversationPrefs().edit().putLong("or_last_group_outgoing_at", System.currentTimeMillis()).apply();			scheduleResendHint();
 		}
 		storeSettings();
 		scheduleConversationArchiveSave();
@@ -1254,9 +1256,14 @@ public class MainActivity extends AppCompatActivity {
 							getContentResolver().takePersistableUriPermission(selected, grantFlags);
 					} catch (SecurityException ignored) { }
 					sendSelectedImage(selected);
+					imagePickerActive = false;
+					imagePickerAnchorPosition = -1;
 				} else {
 					android.widget.Toast.makeText(this, "A képválasztó nem adott vissza képfájlt.", android.widget.Toast.LENGTH_LONG).show();
 				}
+			} else {
+				imagePickerActive = false;
+				restoreImagePickerViewport();
 			}
 			return;
 		}
@@ -1497,8 +1504,7 @@ public class MainActivity extends AppCompatActivity {
 			audioRouteMode = getPreferences(Context.MODE_PRIVATE).getInt("audioRouteMode", ROUTE_AUTO);
 			messageSoundEnabled = getPreferences(Context.MODE_PRIVATE).getBoolean("messageSoundEnabled", true);
 			if ("ANONYMOUS".equalsIgnoreCase(callSign)) callSign = "";
-			SharedPreferences savedPrefs = getPreferences(Context.MODE_PRIVATE);
-			for (Map.Entry<String,?> entry : savedPrefs.getAll().entrySet())
+			SharedPreferences savedPrefs = getPreferences(Context.MODE_PRIVATE);			for (Map.Entry<String,?> entry : savedPrefs.getAll().entrySet())
 				if (entry.getKey().startsWith(SENDER_COLOR_PREFIX) && entry.getValue() instanceof Integer)
 					senderColors.put(entry.getKey().substring(SENDER_COLOR_PREFIX.length()), (Integer) entry.getValue());
 			partners.addAll(conversationPrefs().getStringSet("or_partners", Collections.emptySet()));
@@ -1935,6 +1941,8 @@ public class MainActivity extends AppCompatActivity {
 			android.widget.Toast.makeText(this, R.string.image_private_only, android.widget.Toast.LENGTH_SHORT).show();
 			return;
 		}
+		captureImagePickerViewport();
+		imagePickerActive = true;
 		try {
 			Intent intent;
 			if (Build.VERSION.SDK_INT >= 33) {
@@ -1956,9 +1964,32 @@ public class MainActivity extends AppCompatActivity {
 			fallback.setType("image/*");
 			fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 			startActivityForResult(Intent.createChooser(fallback, getString(R.string.image_picker_title)), IMAGE_PICK_REQUEST);
+		} catch (Exception launchError) {
+			imagePickerActive = false;
+			restoreImagePickerViewport();
+			android.widget.Toast.makeText(this, "A képválasztó nem indítható el.", Toast.LENGTH_LONG).show();
 		}
 	}
 
+	private void captureImagePickerViewport() {
+		android.widget.ListView list = binding == null ? null : binding.messages;
+		if (list == null) return;
+		imagePickerAnchorPosition = list.getFirstVisiblePosition();
+		View first = list.getChildAt(0);
+		imagePickerAnchorTop = first == null ? 0 : first.getTop();
+	}
+
+	private void restoreImagePickerViewport() {
+		final int position = imagePickerAnchorPosition;
+		final int top = imagePickerAnchorTop;
+		imagePickerAnchorPosition = -1;
+		if (binding == null || binding.messages == null || position < 0) return;
+		android.widget.ListView list = binding.messages;
+		list.post(() -> {
+			if (binding != null && binding.messages == list && list.getCount() > 0)
+				list.setSelectionFromTop(Math.min(position, list.getCount() - 1), top);
+		});
+	}
 
 	private final ExecutorService aiImageExecutor = Executors.newSingleThreadExecutor();
 	private volatile boolean aiImageProcessing;
@@ -1997,8 +2028,7 @@ public class MainActivity extends AppCompatActivity {
 		options.inSampleSize = 1;
 		while (bounds.outWidth / options.inSampleSize > 640 || bounds.outHeight / options.inSampleSize > 640)
 			options.inSampleSize *= 2;
-		options.inPreferredConfig = Bitmap.Config.RGB_565;
-		options.inDither = true;
+		options.inPreferredConfig = Bitmap.Config.RGB_565;		options.inDither = true;
 		try (InputStream input = getContentResolver().openInputStream(uri)) {
 			if (input == null) throw new IllegalArgumentException("A kiválasztott kép nem olvasható.");
 			Bitmap decoded = BitmapFactory.decodeStream(input, null, options);
@@ -2497,8 +2527,7 @@ public class MainActivity extends AppCompatActivity {
 			if (item.length >= 4 && item[0].equals("O") && item[1].equals(parts[2]))
 				saved.set(i, item[0] + "|" + item[1] + "|" + item[2] + "|delivered"
 						+ (item.length >= 5 ? "|" + item[4] : "")
-						+ (item.length >= 6 ? "|" + item[5] : ""));
-		}
+						+ (item.length >= 6 ? "|" + item[5] : ""));		}
 		savePrivateMessages(sender, saved);
 		if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
 	}
@@ -2785,11 +2814,13 @@ public class MainActivity extends AppCompatActivity {
 		android.widget.ListView chatList = binding == null ? null : binding.messages;
 		// During radio image transmission, never auto-follow the growing chat.
 		// Keep the exact visible row anchored, even if a refresh is triggered by an ACK/NACK.
-		boolean preserveViewport = imageSending;
+		boolean preserveViewport = imageSending || imagePickerActive;
 		boolean keepAtBottom = !preserveViewport && (chatList == null || chatList.getCount() == 0 || isChatListAtBottom(chatList));
-		int anchorPosition = chatList == null ? 0 : chatList.getFirstVisiblePosition();
+		int anchorPosition = imagePickerActive && imagePickerAnchorPosition >= 0 ? imagePickerAnchorPosition
+				: (chatList == null ? 0 : chatList.getFirstVisiblePosition());
 		View anchorChild = chatList == null ? null : chatList.getChildAt(0);
-		int anchorTop = anchorChild == null ? 0 : anchorChild.getTop();
+		int anchorTop = imagePickerActive && imagePickerAnchorPosition >= 0 ? imagePickerAnchorTop
+				: (anchorChild == null ? 0 : anchorChild.getTop());
 		privateChatMessages.clear(); privateChatMessages.addAll(loadPrivateMessages(activePrivatePartner));
 		privateDisplayMessages.clear();
 		String previousDate = "";
@@ -2997,8 +3028,7 @@ public class MainActivity extends AppCompatActivity {
 				getString(R.string.vox_opening_time)};
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
 				.setTitle(R.string.output)
-				.setItems(rows, (dialog, which) -> {
-					switch (which) {
+				.setItems(rows, (dialog, which) -> {					switch (which) {
 						case 0: showOutputChannelSettings(); break;
 						case 1: setCarrierFrequency(); break;
 						case 2: showNoiseSettings(); break;
@@ -3497,8 +3527,7 @@ public class MainActivity extends AppCompatActivity {
 			final View child = np.getChildAt(i);
 			if (child instanceof ViewGroup) {
 				setInputType((ViewGroup) child, it);
-			} else if (child instanceof EditText) {
-				EditText et = (EditText) child;
+			} else if (child instanceof EditText) {				EditText et = (EditText) child;
 				et.setInputType(it);
 				break;
 			}
