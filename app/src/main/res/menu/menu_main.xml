@@ -1,5 +1,6 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:context="com.aicodix.rattlegram.MainActivity">
     <item android:id="@+id/action_radar" android:title="@string/radar_title" />
+    <item android:id="@+id/action_modem_diagnostics" android:title="Modem diagnosztika" />
     <item android:id="@+id/action_audio_settings" android:title="@string/audio_settings" />
     <item android:id="@+id/action_vibration_settings" android:title="@string/message_alert_settings" />
     <item android:id="@+id/action_physical_ptt" android:title="@string/ptt_key_title" />\n    <item android:id="@+id/action_gps_sharing" android:title="@string/gps_sharing_title" />
