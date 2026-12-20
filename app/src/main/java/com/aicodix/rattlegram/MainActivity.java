@@ -343,6 +343,47 @@ public class MainActivity extends AppCompatActivity {
 			boolean rasterMessage = body.startsWith(RASTER_PREFIX);
 			boolean imageMessage = body.startsWith(PRIVATE_IMAGE_PREFIX) || rasterMessage;
 			boolean imageDecodeFailed = false;
+			String imagePayload = body;
+			String imageStatusText = null;
+			int imageProgressValue = -1;
+			if (imageMessage && !rasterMessage) {
+				String encodedPart = body.substring(PRIVATE_IMAGE_PREFIX.length());
+				if (encodedPart.startsWith("TX|") || encodedPart.startsWith("DONE|")) {
+					String[] transfer = encodedPart.split("\\|", 4);
+					if (transfer.length == 4) {
+						try {
+							int sent = Integer.parseInt(transfer[1]), total = Math.max(1, Integer.parseInt(transfer[2]));
+							imageProgressValue = Math.max(0, Math.min(100, sent * 100 / total));
+							imageStatusText = transfer[0].equals("DONE") ? "✓ Elküldve" : "Küldés folyamatban · " + sent + "/" + total + " csomag";
+						} catch (NumberFormatException ignored) { }
+						imagePayload = PRIVATE_IMAGE_PREFIX + transfer[3];
+					}
+				} else imageStatusText = outgoing ? "✓ Elküldve" : "✓ Kép megérkezett";
+			}
+			if (imagePending || imageFailed) {
+				String[] transfer = body.split("\\|");
+				if (transfer.length >= 4) {
+					try {
+						int received = Integer.parseInt(transfer[2]), total = Math.max(1, Integer.parseInt(transfer[3]));
+						imageProgressValue = Math.max(0, Math.min(100, received * 100 / total));
+						imageStatusText = imageFailed ? "Képátvitel sikertelen · " + received + "/" + total + " csomag"
+								: "Kép érkezik · " + received + "/" + total + " csomag";
+					} catch (NumberFormatException ignored) { }
+				} else imageStatusText = imageFailed ? "Képátvitel sikertelen" : "Kép érkezik…";
+			}
+			TextView imageStatus = row.findViewById(R.id.message_image_status);
+			ProgressBar imageProgress = row.findViewById(R.id.message_image_progress);
+			if (imageStatus != null) {
+				imageStatus.setText(imageStatusText == null ? "" : imageStatusText);
+				imageStatus.setVisibility(imageStatusText == null ? View.GONE : View.VISIBLE);
+			}
+			if (imageProgress != null) {
+				if (imageProgressValue >= 0 && imageProgressValue < 100) {
+					imageProgress.setMax(100);
+					imageProgress.setProgress(imageProgressValue);
+					imageProgress.setVisibility(View.VISIBLE);
+				} else imageProgress.setVisibility(View.GONE);
+			}
 			if (messageImage != null) {
 				if (imageMessage) { try {
 					Bitmap bmp;
@@ -350,7 +391,7 @@ public class MainActivity extends AppCompatActivity {
 						String[] rp=body.split("\\|",7);if(rp.length!=7)throw new IllegalArgumentException("Bad raster");
 						bmp=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);Canvas canvas=new Canvas(bmp);canvas.drawColor(Color.rgb(105,105,105));Paint pp=new Paint(Paint.FILTER_BITMAP_FLAG);
 						for(int ti=0;ti<4;ti++)if(!rp[ti+3].equals("-")){byte[] tb=android.util.Base64.decode(rp[ti+3],android.util.Base64.DEFAULT);Bitmap part=BitmapFactory.decodeByteArray(tb,0,tb.length);if(part!=null){canvas.drawBitmap(part,null,new android.graphics.Rect((ti%2)*160,(ti/2)*160,(ti%2+1)*160,(ti/2+1)*160),pp);part.recycle();}}
-					}else{byte[] bytes=android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()),android.util.Base64.DEFAULT);bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bmp==null)throw new IllegalArgumentException("Invalid image");}
+					}else{byte[] bytes=android.util.Base64.decode(imagePayload.substring(PRIVATE_IMAGE_PREFIX.length()),android.util.Base64.DEFAULT);bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bmp==null)throw new IllegalArgumentException("Invalid image");}
 					messageImage.setImageBitmap(bmp);
                     final Bitmap imageToSave = bmp;
                     messageImage.setOnLongClickListener(v -> { saveImageToGallery(imageToSave); return true; });
@@ -361,14 +402,8 @@ public class MainActivity extends AppCompatActivity {
 				else { messageImage.setOnLongClickListener(null); messageImage.setContentDescription(null); messageImage.setImageDrawable(null); messageImage.setVisibility(View.GONE); }
 			}
 			if (rasterMessage) { String[] rp=body.split("\\|",7); int got=0; if(rp.length==7)for(int ri=3;ri<7;ri++)if(!rp[ri].equals("-"))got++; body=got==4?"":getString(R.string.image_raster_partial,got); }
-			if (imagePending) {
-				String[] progress = body.split("\\|");
-				body = progress.length >= 4 ? getString(R.string.image_receiving_progress, progress[2], progress[3]) : getString(R.string.image_receiving_label);
-			}
-			if (imageFailed || imageDecodeFailed) {
-				String[] progress = body.split("\\|");
-				body = progress.length >= 4 ? getString(R.string.image_receive_failed_progress, progress[2], progress[3]) : getString(R.string.image_receive_failed);
-			}
+			if (imagePending || imageFailed) body = "";
+			if (imageDecodeFailed) body = getString(R.string.image_receive_failed);
 			if (imageMessage && !imageDecodeFailed && (!rasterMessage || body.isEmpty())) body = "";
 			if (locationMessage) body = getString(outgoing ? R.string.location_sent : R.string.location_shared);
 			if (info.equals(getString(R.string.sent_ping)) || info.equals(getString(R.string.preamble_ping)))
@@ -437,7 +472,7 @@ public class MainActivity extends AppCompatActivity {
 			// LinkMovementMethod opens tapped URLs through Android's default browser handler.
 			Linkify.addLinks(text, Linkify.WEB_URLS);
 			text.setMovementMethod(LinkMovementMethod.getInstance());
-			text.setVisibility(locationMessage || (imageMessage && !imageDecodeFailed && (!rasterMessage || body.isEmpty())) ? View.GONE : View.VISIBLE);
+			text.setVisibility(locationMessage || imagePending || imageFailed || (imageMessage && !imageDecodeFailed && (!rasterMessage || body.isEmpty())) ? View.GONE : View.VISIBLE);
 			container.setGravity(outgoing ? Gravity.END : Gravity.START);
 			if (locationMessage) {
 				// GPS uses its own glow card; keep the outer message container transparent.
