@@ -1922,7 +1922,7 @@ public class MainActivity extends AppCompatActivity {
 					packets.add(wire);
 				}
 			}
-			String body=RASTER_PREFIX+"320|320|-|-|-|-";
+			String body=RASTER_PREFIX+"320|320|"+android.util.Base64.encodeToString(tiles.get(0),android.util.Base64.NO_WRAP)+"|"+android.util.Base64.encodeToString(tiles.get(1),android.util.Base64.NO_WRAP)+"|"+android.util.Base64.encodeToString(tiles.get(2),android.util.Base64.NO_WRAP)+"|"+android.util.Base64.encodeToString(tiles.get(3),android.util.Base64.NO_WRAP);
 			List<String> saved=loadPrivateMessages(activePrivatePartner);saved.add(encodePrivateItem("O",id,body,"sent")+"|"+System.currentTimeMillis());
 			savePrivateMessages(activePrivatePartner,saved);refreshPrivateChat();imageTransmitQueue.clear();imageTransmitQueue.addAll(packets);
 			imageSending=true;stopListening();continueImageTransmission();
