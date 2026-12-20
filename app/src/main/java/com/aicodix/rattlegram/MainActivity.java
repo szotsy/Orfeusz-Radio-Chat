@@ -2550,7 +2550,7 @@ public class MainActivity extends AppCompatActivity {
 		}
 		if (activePrivatePartner == null || !sender.equalsIgnoreCase(activePrivatePartner)) openPrivateChat(sender);
 		else refreshPrivateChat(false, true);
-		handler.postDelayed(() -> transmitRawPayload("ORMSG1|A|" + parts[3]), 1800L);
+		handler.postDelayed(() -> transmitRawPayload("ORMSG1|A|" + parts[3] + "|" + receivedQuality), 1800L);
 		notifyForMessage();
 	}
 	private void handlePrivateImageNack(String sender, String wire) {
@@ -2611,11 +2611,15 @@ public class MainActivity extends AppCompatActivity {
 		if (parts.length != 3) return;
 		List<String> saved = loadPrivateMessages(sender);
 		for (int i = 0; i < saved.size(); i++) {
-			String[] item = saved.get(i).split("\\|", 6);
-			if (item.length >= 4 && item[0].equals("O") && item[1].equals(parts[2]))
-				saved.set(i, item[0] + "|" + item[1] + "|" + item[2] + "|delivered"
+			String[] item = saved.get(i).split("\\|", 7);
+			if (item.length >= 4 && item[0].equals("O") && item[1].equals(parts[2])) {
+				String updated = item[0] + "|" + item[1] + "|" + item[2] + "|delivered"
 						+ (item.length >= 5 ? "|" + item[4] : "")
-						+ (item.length >= 6 ? "|" + item[5] : ""));		}
+						+ (item.length >= 6 ? "|" + item[5] : "");
+				if (remoteQuality != null) updated += "|" + remoteQuality;
+				else if (item.length >= 7) updated += "|" + item[6];
+				saved.set(i, updated);
+			}
 		savePrivateMessages(sender, saved);
 		if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
 	}
