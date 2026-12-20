@@ -2607,8 +2607,9 @@ public class MainActivity extends AppCompatActivity {
 		if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
 	}
 	private void handlePrivateAck(String sender, String wire) {
-		String[] parts = wire.split("\\|", 3);
-		if (parts.length != 3) return;
+		String[] parts = wire.split("\\|", 4);
+		if (parts.length < 3) return;
+		String remoteQuality = parts.length >= 4 && (parts[3].equals("G") || parts[3].equals("Y") || parts[3].equals("R")) ? parts[3] : null;
 		List<String> saved = loadPrivateMessages(sender);
 		for (int i = 0; i < saved.size(); i++) {
 			String[] item = saved.get(i).split("\\|", 7);
@@ -2620,6 +2621,7 @@ public class MainActivity extends AppCompatActivity {
 				else if (item.length >= 7) updated += "|" + item[6];
 				saved.set(i, updated);
 			}
+		}
 		savePrivateMessages(sender, saved);
 		if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
 	}
