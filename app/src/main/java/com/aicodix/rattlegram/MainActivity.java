@@ -1846,6 +1846,19 @@ public class MainActivity extends AppCompatActivity {
 			}
 			legacyCleanup.putBoolean(migrationKey, true).apply();
 		}
+		// Channel values were historically stored with app settings. Move them even for
+		// installs that already completed the older conversation migration.
+		SharedPreferences.Editor channelMigration = scoped.edit();
+		SharedPreferences.Editor legacyChannelCleanup = legacy.edit();
+		boolean movedChannel = false;
+		for (Map.Entry<String,?> entry : legacy.getAll().entrySet()) {
+			String key = entry.getKey();
+			if ((key.equals("groupChannel") || key.startsWith("privateChannel_")) && entry.getValue() instanceof String) {
+				if (!scoped.contains(key)) channelMigration.putString(key, (String) entry.getValue());
+				legacyChannelCleanup.remove(key); movedChannel = true;
+			}
+		}
+		if (movedChannel) { channelMigration.apply(); legacyChannelCleanup.apply(); }
 		return scoped;
 	}
 	private String archiveNameForCallSign(String owner) {
