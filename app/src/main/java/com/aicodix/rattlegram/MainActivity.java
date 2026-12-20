@@ -1231,6 +1231,13 @@ public class MainActivity extends AppCompatActivity {
 				if (archiveNameForCallSign(callSign).equals(name)) return DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
 			}
 		}
+		// Backward compatibility: accept the original single-identity archive once.
+		try (Cursor cursor = getContentResolver().query(children, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+			if (cursor != null) while (cursor.moveToNext()) {
+				if ("orfeusz_conversations.orc".equals(cursor.getString(1)))
+					return DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
+			}
+		}
 		return null;
 	}
 	private void saveConversationArchive() {
@@ -1503,7 +1510,7 @@ public class MainActivity extends AppCompatActivity {
 				}
 				String normalized = value.toString().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9/]", "");
 				if (!normalized.equals(value.toString())) { binding.callsignInput.setText(normalized); binding.callsignInput.setSelection(normalized.length()); return; }
-				callSign = normalized; binding.callsignLayout.setError(null); storeSettings();
+				switchCallSign(normalized); binding.callsignLayout.setError(null);
 			}
 			@Override public void afterTextChanged(Editable value) { }
 		});
@@ -3143,8 +3150,37 @@ public class MainActivity extends AppCompatActivity {
 		builder.setTitle(R.string.call_sign);
 		builder.setView(view);
 		builder.setNegativeButton(R.string.cancel, null);
-		builder.setPositiveButton(R.string.okay, (dialogInterface, i) -> callSign = edit.getText().toString());
+		builder.setPositiveButton(R.string.okay, (dialogInterface, i) -> {
+			String normalized = edit.getText().toString().trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9/]", "");
+			switchCallSign(normalized);
+		});
 		builder.show();
+	}
+
+	private void switchCallSign(String newCallSign) {
+		String normalized = newCallSign == null ? "" : newCallSign.trim().toUpperCase(Locale.ROOT);
+		if (normalized.equals(callSign == null ? "" : callSign.trim().toUpperCase(Locale.ROOT))) return;
+		storeSettings();
+		callSign = normalized;
+		messages.clear();
+		partners.clear();
+		privateDrafts.clear();
+		SharedPreferences conversations = conversationPrefs();
+		for (int i = 0; i < 100; i++) {
+			String item = conversations.getString("m" + i, null);
+			if (item != null) messages.add(item);
+		}
+		partners.addAll(conversations.getStringSet("or_partners", Collections.emptySet()));
+		draftText = conversations.getString("draftText", "");
+		if (binding != null) {
+			binding.messages.setAdapter(messages);
+			binding.messageInput.setText(draftText);
+			scrollChatToLatest();
+		}
+		storeSettings();
+		archiveRestoreAttempted = false;
+		tryRestoreArchive();
+		scheduleConversationArchiveSave();
 	}
 
 	private void showTextPage(String title, String message) {
