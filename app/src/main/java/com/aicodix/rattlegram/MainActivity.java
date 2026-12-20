@@ -1864,6 +1864,9 @@ public class MainActivity extends AppCompatActivity {
 					int sample = 1;
 					while (w / sample > 1280 || h / sample > 960) sample *= 2;
 					decoder.setTargetSampleSize(sample);
+					// Radio-image compression uses Bitmap.compress(); force a CPU bitmap
+					// because ImageDecoder may otherwise return a hardware-only bitmap.
+					decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
 				});
 			} else {
 				BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true;
@@ -1903,7 +1906,9 @@ public class MainActivity extends AppCompatActivity {
 			android.widget.Toast.makeText(this, getString(R.string.image_sending, jpeg.length, packets.size()), android.widget.Toast.LENGTH_LONG).show();
 		} catch (Exception e) {
 			android.util.Log.e("OrfeuszImage", "Selected image could not be prepared: " + uri, e);
-			android.widget.Toast.makeText(this, R.string.image_send_failed, android.widget.Toast.LENGTH_LONG).show();
+			String reason = e.getMessage();
+			if (reason == null || reason.trim().isEmpty()) reason = e.getClass().getSimpleName();
+			android.widget.Toast.makeText(this, "A kép rádiós előkészítése sikertelen: " + reason, android.widget.Toast.LENGTH_LONG).show();
 		}
 	}
 
