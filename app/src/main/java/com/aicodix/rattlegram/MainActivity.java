@@ -657,8 +657,11 @@ public class MainActivity extends AppCompatActivity {
 								handleNetworkPing(receivedSender, receivedText);
 							} else if (receivedText.startsWith("ORPONG1|")) {
 								handleNetworkPong(receivedSender, receivedText);
+							} else if (receivedText.startsWith("ORCTRL1|RESEND|G|")) {
+								String[] request = receivedText.split("\\|", 4);
+								if (request.length == 4) resendLastGroupMessage(receivedSender, request[2], request[3]);
 							} else if (receivedText.equals("ORCTRL1|RESEND|G")) {
-								resendLastGroupMessage(receivedSender);
+								resendLastGroupMessage(receivedSender, callSign, "0");
 							} else if (receivedText.startsWith("ORCTRL1|GPS|G|")) {
 								handleGroupGpsRequest(receivedSender, receivedText);
 							} else if (receivedText.startsWith("ORMSG1|D|")) {
@@ -1963,7 +1966,12 @@ public class MainActivity extends AppCompatActivity {
 							String wire = "ORMSG1|D|" + activePrivatePartner + "|" + resendId + "|ORCTRL1|RESEND|P";
 							transmitRawPayload(wire);
 						} else {
-							transmitRawPayload("ORCTRL1|RESEND|G");
+							try {
+								long failedAt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).parse(failedHeader[0]).getTime();
+								long age = Math.max(0L, System.currentTimeMillis() - failedAt);
+								String target = failedHeader[1].trim();
+								transmitRawPayload("ORCTRL1|RESEND|G|" + target + "|" + age);
+							} catch (java.text.ParseException ignored) { }
 						}
 						android.widget.Toast.makeText(this, R.string.resend_request_sent, android.widget.Toast.LENGTH_SHORT).show();
 					}
@@ -2186,11 +2194,17 @@ public class MainActivity extends AppCompatActivity {
 		addPartner(sender);
 		addLine(sender, getString(R.string.availability_message, sender));
 	}
-	private void resendLastGroupMessage(String requester) {
+	private void resendLastGroupMessage(String requester, String targetCall, String ageValue) {
+		if (callSign == null || !callSign.trim().equalsIgnoreCase(targetCall == null ? "" : targetCall.trim())) return;
+		long age;
+		try { age = Long.parseLong(ageValue); } catch (NumberFormatException ignored) { return; }
+		if (age < 0L || age > 7L * 24L * 60L * 60L * 1000L) return;
 		long now = System.currentTimeMillis();
+		long cutoff = now - age;
 		String key = "or_last_auto_resend_group_" + requester.toUpperCase(Locale.ROOT);
 		long previous = getPreferences(Context.MODE_PRIVATE).getLong(key, 0L);
 		if (now - previous < 10000L) return;
+		SimpleDateFormat messageTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
 		for (int i = messages.getCount() - 1; i >= 0; i--) {
 			String stored = messages.getItem(i);
 			if (stored == null || stored.startsWith(DATE_MARKER) || !stored.startsWith(OUTGOING_MARKER)) continue;
@@ -2200,6 +2214,9 @@ public class MainActivity extends AppCompatActivity {
 			String[] parts = raw.split("\\n", 2);
 			String[] header = parts[0].split(" - ", 3);
 			if (header.length < 3) continue;
+			long sentAt;
+			try { sentAt = messageTime.parse(header[0]).getTime(); } catch (java.text.ParseException ignored) { continue; }
+			if (sentAt > cutoff) continue;
 			String info = header[2].replaceFirst(":$", "");
 			if (!info.equals(getString(R.string.transmitted))) continue;
 			String body = parts.length > 1 ? parts[1] : "";
