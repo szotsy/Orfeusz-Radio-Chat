@@ -1034,6 +1034,31 @@ public class MainActivity extends AppCompatActivity {
 		return accepted;
 	}
 
+	private void silencePhoneSpeakerForPtt() {
+		voiceSquelchOpen = false;
+		stopReceivedSpeechPlayback();
+		restoreMediaVolumeAfterReceivedSpeech();
+		AudioTrack alert = notificationTrack;
+		notificationTrack = null;
+		if (alert != null) {
+			try { alert.setPlaybackPositionUpdateListener(null); } catch (Exception ignored) { }
+			try { if (alert.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) alert.stop(); } catch (Exception ignored) { }
+			try { alert.release(); } catch (Exception ignored) { }
+		}
+	}
+
+	private void applyPttRadioOutputRoute(AudioTrack track) {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || track == null)
+			throw new IllegalStateException("External radio audio output unavailable");
+		android.media.AudioDeviceInfo device = findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, false);
+		if (device == null)
+			device = findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, false);
+		if (device == null)
+			throw new IllegalStateException("Connect the radio audio cable before transmitting");
+		if (!track.setPreferredDevice(device))
+			throw new IllegalStateException("Could not route PTT audio to the radio cable");
+	}
+
 	private void applyOutputRoute(AudioTrack track) {
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || track == null) return;
 		int type = audioRouteMode == ROUTE_JACK ? android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET
@@ -1047,7 +1072,7 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void playMessageNotificationTone() {
-		if (!messageSoundEnabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+		if (!messageSoundEnabled || pttActive || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
 		AudioTrack toneTrack = null;
 		try {
 			// Message alerts are hard-routed to the built-in loudspeaker, regardless of
@@ -1357,15 +1382,12 @@ public class MainActivity extends AppCompatActivity {
 					.setBufferSizeInBytes(Math.max(minOutput * 3, rate / 3 * 2))
 					.setTransferMode(AudioTrack.MODE_STREAM).build();
 			if (track.getState() != AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("Radio output unavailable");
-			applyOutputRoute(track);
-			if (audioRouteMode == ROUTE_AUTO) {
-				android.media.AudioDeviceInfo wired = findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, false);
-				if (wired == null) wired = findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, false);
-				if (wired != null) track.setPreferredDevice(wired);
-			}
+			// PTT audio must never be routed through the phone loudspeaker.
+			applyPttRadioOutputRoute(track);
 			pttRecord = recorder;
 			pttTrack = track;
 			pttActive = true;
+			silencePhoneSpeakerForPtt();
 			recorder.startRecording();
 			track.play();
 			binding.pttButton.setIconResource(R.drawable.or_ptt_mic_active);
