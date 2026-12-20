@@ -7,6 +7,8 @@ This repository contains code under more than one license. The root `LICENSE` fi
 | Original Orfeusz-specific application code and contributions | GPL-3.0-only | See [LICENSE](LICENSE) |
 | Imported Rattlegram source | 0BSD | See [RATTLEGRAM-0BSD.txt](THIRD_PARTY_LICENSES/RATTLEGRAM-0BSD.txt) |
 | AndroidX and Material Components dependencies | Apache-2.0 | See upstream project notices |
+| TensorFlow Lite Interpreter and GPU delegate | Apache-2.0 | https://github.com/tensorflow/tensorflow |
+| Real-ESRGAN General-x4v3 model | BSD-3-Clause | See [REAL-ESRGAN-BSD-3CLAUSE.txt](THIRD_PARTY_LICENSES/REAL-ESRGAN-BSD-3CLAUSE.txt) |
 
 ## Important
 
