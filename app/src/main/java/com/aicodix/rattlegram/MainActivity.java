@@ -2197,7 +2197,14 @@ public class MainActivity extends AppCompatActivity {
 			incomingImages.remove(key);
 			if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
 			handler.postDelayed(() -> transmitRawPayload("ORIMGACK1|" + fields[1]), 1800L);
-		} catch (Exception ignored) { incomingImages.remove(key); markIncomingImageFailed(sender, fields[1]); }
+		} catch (Exception error) {
+			ImageTransfer failedTransfer = incomingImages.remove(key);
+			if (failedTransfer != null) {
+				if (failedTransfer.timeout != null) handler.removeCallbacks(failedTransfer.timeout);
+				markIncomingImageFailed(sender, fields[1], failedTransfer.receivedCount(), failedTransfer.chunks.length);
+			} else markIncomingImageFailed(sender, fields[1]);
+			android.util.Log.w("OrfeuszImage", "Image receive failed for " + fields[1], error);
+		}
 	}
 
 
