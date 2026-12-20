@@ -755,15 +755,17 @@ public class MainActivity extends AppCompatActivity {
 			int channels = recordChannel == 0 ? 1 : 2;
 			int count = samples.length / channels;
 			if (channels == 1) {
+				short[] descrambled = scrambleVoice(samples, count);
 				if (receivedSpeechTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) receivedSpeechTrack.play();
-				receivedSpeechTrack.write(samples, 0, count, AudioTrack.WRITE_BLOCKING);
+				receivedSpeechTrack.write(descrambled, 0, descrambled.length, AudioTrack.WRITE_BLOCKING);
 			} else {
 				if (receivedSpeechMonoBuffer == null || receivedSpeechMonoBuffer.length < count)
 					receivedSpeechMonoBuffer = new short[count];
 				for (int i = 0; i < count; i++)
 					receivedSpeechMonoBuffer[i] = (short)(((int)samples[i * 2] + (int)samples[i * 2 + 1]) / 2);
+				short[] descrambled = scrambleVoice(receivedSpeechMonoBuffer, count);
 				if (receivedSpeechTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) receivedSpeechTrack.play();
-				receivedSpeechTrack.write(receivedSpeechMonoBuffer, 0, count, AudioTrack.WRITE_BLOCKING);
+				receivedSpeechTrack.write(descrambled, 0, descrambled.length, AudioTrack.WRITE_BLOCKING);
 			}
 		} catch (Exception e) {
 			android.util.Log.w("OrfeuszVoiceRx", "Could not play received radio speech", e);
