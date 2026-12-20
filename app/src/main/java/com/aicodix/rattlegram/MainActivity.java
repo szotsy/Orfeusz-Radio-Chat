@@ -519,6 +519,10 @@ public class MainActivity extends AppCompatActivity {
 	private int vibrationDuration = 180;
 	private int vibrationPause = 120;
 	private int vibrationRepeats = 2;
+	private boolean modemDiagnosticsEnabled;
+	private final StringBuilder modemDiagnosticLog = new StringBuilder();
+	private int lastLoggedModemStatus = Integer.MIN_VALUE;
+	private long modemStatusSinceMs;
 
 	private native boolean createEncoder(int sampleRate);
 
@@ -643,6 +647,7 @@ public class MainActivity extends AppCompatActivity {
 			}
 			int status = processDecoder();
 			updateReceiveLevel(recordBuffer);
+			logModemDiagnosticStatus(status, receiveNow, recordBuffer);
 			final int STATUS_OKAY = 0;
 			final int STATUS_FAIL = 1;
 			final int STATUS_SYNC = 2;
@@ -2999,6 +3004,70 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 
+
+	private synchronized void logModemDiagnosticStatus(int status, long now, short[] samples) {
+		if (!modemDiagnosticsEnabled) return;
+		if (status != lastLoggedModemStatus) {
+			String[] names = {"OKAY", "FAIL", "SYNC", "DONE", "HEAP", "NOPE", "PING"};
+			String name = status >= 0 && status < names.length ? names[status] : "UNKNOWN(" + status + ")";
+			long duration = modemStatusSinceMs == 0 ? 0 : now - modemStatusSinceMs;
+			double sum = 0.0;
+			int n = Math.min(samples == null ? 0 : samples.length, 2048);
+			for (int i = 0; i < n; i++) sum += (double) samples[i] * samples[i];
+			double rms = n == 0 ? 0.0 : Math.sqrt(sum / n);
+			if (lastLoggedModemStatus != Integer.MIN_VALUE)
+				modemDiagnosticLog.append(android.text.format.DateFormat.format("HH:mm:ss.SSS", System.currentTimeMillis()))
+					.append("  STATE_END ").append(lastLoggedModemStatus).append(" duration=").append(duration).append("ms\\n");
+			modemDiagnosticLog.append(android.text.format.DateFormat.format("HH:mm:ss.SSS", System.currentTimeMillis()))
+				.append("  STATE ").append(name).append(" input_rms=").append(String.format(Locale.US, "%.1f", rms))
+				.append(" sample_rate=").append(recordRate).append(" carrier=").append(carrierFrequency).append("Hz\\n");
+			lastLoggedModemStatus = status;
+			modemStatusSinceMs = now;
+			if (modemDiagnosticLog.length() > 200000) modemDiagnosticLog.delete(0, modemDiagnosticLog.length() - 150000);
+		}
+	}
+
+	private void showModemDiagnostics() {
+		LinearLayout panel = new LinearLayout(this);
+		panel.setOrientation(LinearLayout.VERTICAL);
+		panel.setPadding(24, 12, 24, 8);
+		TextView info = new TextView(this);
+		info.setText("Modem állapotnaplózás. A vételt nem módosítja. Csak az állapotváltásokat és a hozzájuk tartozó jelszintet rögzíti.");
+		panel.addView(info);
+		TextView logView = new TextView(this);
+		logView.setTextSize(11);
+		logView.setTextIsSelectable(true);
+		logView.setText(modemDiagnosticLog.length() == 0 ? "Még nincs naplózott adat." : modemDiagnosticLog.toString());
+		android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+		scroll.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 360));
+		scroll.addView(logView);
+		panel.addView(scroll);
+		AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Modem diagnosztika")
+			.setView(panel).setNegativeButton("Bezárás", null).create();
+		dialog.setButton(AlertDialog.BUTTON_NEUTRAL, modemDiagnosticsEnabled ? "Naplózás leállítása" : "Naplózás indítása",
+			(android.content.DialogInterface.OnClickListener) (d, which) -> {
+				modemDiagnosticsEnabled = !modemDiagnosticsEnabled;
+				if (modemDiagnosticsEnabled) {
+					modemDiagnosticLog.setLength(0);
+					lastLoggedModemStatus = Integer.MIN_VALUE;
+					modemStatusSinceMs = 0;
+					modemDiagnosticLog.append("ORFEUSZ MODEM DIAGNOSTICS\\n")
+						.append("sample_rate=").append(recordRate).append(" carrier=").append(carrierFrequency).append("Hz\\n");
+				}
+				showModemDiagnostics();
+			});
+		dialog.setButton(AlertDialog.BUTTON_POSITIVE, "Napló megosztása",
+			(android.content.DialogInterface.OnClickListener) (d, which) -> {
+				Intent share = new Intent(Intent.ACTION_SEND);
+				share.setType("text/plain");
+				share.putExtra(Intent.EXTRA_SUBJECT, "Orfeusz modem diagnosztikai napló");
+				synchronized (MainActivity.this) { share.putExtra(Intent.EXTRA_TEXT, modemDiagnosticLog.toString()); }
+				startActivity(Intent.createChooser(share, "Napló megosztása"));
+			});
+		dialog.show();
+		dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setText(modemDiagnosticsEnabled ? "Naplózás leállítása" : "Naplózás indítása");
+	}
+
 	private void setNoiseSymbols(int newNoiseSymbols) {
 		noiseSymbols = newNoiseSymbols;
 		storeSettings();
@@ -3014,6 +3083,7 @@ public class MainActivity extends AppCompatActivity {
 	@Override
 	public boolean onOptionsItemSelected(MenuItem item) {
 		int id = item.getItemId();
+		if (id == R.id.action_modem_diagnostics) { showModemDiagnostics(); return true; }
 		if (id == R.id.action_update) {
 			AppUpdater.check(this);
 			return true;
