@@ -357,8 +357,6 @@ public class MainActivity extends AppCompatActivity {
 			// Automatically detect web addresses in every message, including private chats.
 			// LinkMovementMethod opens tapped URLs through Android's default browser handler.
 			Linkify.addLinks(text, Linkify.WEB_URLS);
-			// Keep detected URLs readable on the bright green outgoing bubble.
-			text.setLinkTextColor(Color.BLACK);
 			text.setMovementMethod(LinkMovementMethod.getInstance());
 			text.setVisibility(locationMessage ? View.GONE : View.VISIBLE);
 			container.setGravity(outgoing ? Gravity.END : Gravity.START);
@@ -376,6 +374,9 @@ public class MainActivity extends AppCompatActivity {
 				bubble.setBackgroundResource(gpsRequestNotice ? R.drawable.bg_message_gps_request
 						: (decodingFailed ? R.drawable.bg_message_decode_failed
 						: (outgoing ? R.drawable.bg_message_outgoing : R.drawable.bg_message_incoming)));
+				if (outgoing && alternateItems != null && activePrivatePartner != null && bubble.getBackground() instanceof GradientDrawable) {
+					((GradientDrawable) bubble.getBackground().mutate()).setColor(getPrivateChatOutgoingColor(activePrivatePartner));
+				}
 				int horizontalPadding = (int) (14f * density);
 				int topPadding = (int) (10f * density);
 				int bottomPadding = (int) (11f * density);
@@ -393,8 +394,12 @@ public class MainActivity extends AppCompatActivity {
 			meta.setTextColor(locationMessage ? getColor(R.color.or_green) :
 				(outgoing ? getColor(R.color.or_outgoing_meta) : getColor(R.color.message_incoming_meta)));
 			int textBackground = decodingFailed ? Color.rgb(198, 40, 40)
-					: (outgoing ? Color.rgb(105, 240, 46) : Color.rgb(48, 56, 61));
-			text.setTextColor((decodingFailed || gpsRequestNotice) ? Color.WHITE : contrastingTextColor(textBackground));
+					: (outgoing && alternateItems != null && activePrivatePartner != null
+						? getPrivateChatOutgoingColor(activePrivatePartner)
+						: (outgoing ? Color.rgb(105, 240, 46) : Color.rgb(48, 56, 61)));
+			int readableTextColor = (decodingFailed || gpsRequestNotice) ? Color.WHITE : contrastingTextColor(textBackground);
+			text.setTextColor(readableTextColor);
+			text.setLinkTextColor(readableTextColor);
 			return row;
 		}
 	}
@@ -2637,6 +2642,36 @@ public class MainActivity extends AppCompatActivity {
 		}
 		if (privateMessageAdapter != null) privateMessageAdapter.notifyDataSetChanged();
 		scrollChatToLatest();
+	}
+
+	private static final String PRIVATE_CHAT_COLOR_PREFIX = "privateChatColor_";
+	private static final int[] PRIVATE_CHAT_OUTGOING_PALETTE = {0xFFFF00FF,0xFF40C4FF,0xFFFF8A65,0xFFB39DDB,0xFFFFD180,0xFFF48FB1,0xFF80DEEA,0xFFFFAB91,0xFFCE93D8,0xFFFFCC80};
+
+	private int getPrivateChatOutgoingColor(String partner) {
+		String key = partner.trim().toUpperCase(Locale.ROOT);
+		SharedPreferences preferences = getPreferences(Context.MODE_PRIVATE);
+		String preferenceKey = PRIVATE_CHAT_COLOR_PREFIX + key;
+		if (preferences.contains(preferenceKey)) return preferences.getInt(preferenceKey, PRIVATE_CHAT_OUTGOING_PALETTE[0]);
+		Set<Integer> usedColors = new LinkedHashSet<>();
+		for (String knownPartner : partners) {
+			String knownKey = PRIVATE_CHAT_COLOR_PREFIX + knownPartner.trim().toUpperCase(Locale.ROOT);
+			if (preferences.contains(knownKey)) usedColors.add(preferences.getInt(knownKey, Color.TRANSPARENT));
+		}
+		List<Integer> available = new ArrayList<>();
+		for (int color : PRIVATE_CHAT_OUTGOING_PALETTE) if (!usedColors.contains(color)) available.add(color);
+		int chosen;
+		if (!available.isEmpty()) chosen = available.get(colorRandom.nextInt(available.size()));
+		else {
+			boolean unique;
+			do {
+				float hue = colorRandom.nextFloat() * 360f;
+				if (hue >= 75f && hue <= 165f) continue;
+				chosen = Color.HSVToColor(new float[]{hue, 0.48f + colorRandom.nextFloat() * 0.35f, 0.88f + colorRandom.nextFloat() * 0.12f});
+				unique = !usedColors.contains(chosen);
+			} while (!unique);
+		}
+		preferences.edit().putInt(preferenceKey, chosen).apply();
+		return chosen;
 	}
 
 	private int contrastingTextColor(int backgroundColor) {
