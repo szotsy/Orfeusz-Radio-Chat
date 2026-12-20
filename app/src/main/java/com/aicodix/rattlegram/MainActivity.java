@@ -2000,44 +2000,41 @@ public class MainActivity extends AppCompatActivity {
 	// Four independently JPEG-encoded quadrants allow partial reconstruction after packet loss.
 	private List<byte[]> compressRasterTiles(Bitmap source)throws Exception{
 		Bitmap canvas=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);
-		Canvas c=new Canvas(canvas); c.drawColor(Color.rgb(105,105,105));
-		float scale=Math.min(320f/source.getWidth(),320f/source.getHeight());
-		int w=Math.max(1,Math.round(source.getWidth()*scale)),h=Math.max(1,Math.round(source.getHeight()*scale));
-		Bitmap fitted=Bitmap.createScaledBitmap(source,w,h,true);
-		Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
-		c.drawBitmap(fitted,(320-w)/2f,(320-h)/2f,paint); fitted.recycle();
 		try {
-			// 700 bytes encode to at most 936 Base64 characters: 15 radio fragments,
-			// safely below the receiver's 16-fragment protocol limit.
+			Canvas canvasDraw=new Canvas(canvas);
+			canvasDraw.drawColor(Color.rgb(105,105,105));
+			float scale=Math.min(320f/source.getWidth(),320f/source.getHeight());
+			int w=Math.max(1,Math.round(source.getWidth()*scale));
+			int h=Math.max(1,Math.round(source.getHeight()*scale));
+			Bitmap fitted=Bitmap.createScaledBitmap(source,w,h,true);
+			canvasDraw.drawBitmap(fitted,(320-w)/2f,(320-h)/2f,new Paint(Paint.FILTER_BITMAP_FLAG));
+			fitted.recycle();
+			List<byte[]> result=new ArrayList<>(4);
 			final int maxTileBytes=700;
-			final int[] qualities={72,64,56,48,40,32,24,18,14,10,7,5,3,2,1};
-			int inner=320;
-			for(int pass=0;pass<20;pass++) {
-				List<byte[]> list=new ArrayList<>(4); boolean all=true;
-				for(int t=0;t<4;t++) {
-					Bitmap part=Bitmap.createBitmap(canvas,(t%2)*160,(t/2)*160,160,160);
-					byte[] encoded=null;
-					try {
-						for(int q:qualities) {
-							ByteArrayOutputStream out=new ByteArrayOutputStream();
-							if(!part.compress(Bitmap.CompressFormat.JPEG,q,out)) continue;
-							if(out.size()>=20&&out.size()<=maxTileBytes) { encoded=out.toByteArray(); break; }
-						}
-					} finally { part.recycle(); }
-					if(encoded==null) all=false;
-					list.add(encoded);
-				}
-				if(all) return list;
-				for(byte[] tile:list) if(tile==null) { /* retry at reduced image scale */ }
-				if(inner<=24) break;
-				int next=Math.max(24,Math.round(inner*0.78f));
-				Bitmap smaller=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);
-				Canvas nc=new Canvas(smaller); nc.drawColor(Color.rgb(105,105,105));
-				nc.drawBitmap(canvas,null,new android.graphics.Rect((320-next)/2,(320-next)/2,(320+next)/2,(320+next)/2),paint);
-				canvas.recycle(); canvas=smaller; c=nc; inner=next;
+			final int[] dimensions={160,144,128,112,96,80,64,48,32,24,16,8};
+			final int[] qualities={72,60,48,36,28,20,14,9,5,2,1};
+			for(int tile=0;tile<4;tile++) {
+				Bitmap quadrant=Bitmap.createBitmap(canvas,(tile%2)*160,(tile/2)*160,160,160);
+				byte[] accepted=null;
+				try {
+					for(int dimension:dimensions) {
+						Bitmap scaled=dimension==160?quadrant:Bitmap.createScaledBitmap(quadrant,dimension,dimension,true);
+						try {
+							for(int quality:qualities) {
+								ByteArrayOutputStream out=new ByteArrayOutputStream();
+								if(!scaled.compress(Bitmap.CompressFormat.JPEG,quality,out)) continue;
+								byte[] candidate=out.toByteArray();
+								if(candidate.length>=20&&candidate.length<=maxTileBytes) { accepted=candidate; break; }
+							}
+						} finally { if(scaled!=quadrant) scaled.recycle(); }
+						if(accepted!=null) break;
+					}
+				} finally { quadrant.recycle(); }
+				if(accepted==null) throw new IllegalStateException("A képrészlet nem alakítható rádiós méretűvé.");
+				result.add(accepted);
 			}
-			throw new IllegalStateException("A kép nem tömöríthető a rádiós keretbe. Válassz kisebb képet vagy vágd meg.");
-		} finally { if(!canvas.isRecycled()) canvas.recycle(); }
+			return result;
+		} finally { canvas.recycle(); }
 	}
 
 	private void receiveRasterTile(String sender,String wire){
