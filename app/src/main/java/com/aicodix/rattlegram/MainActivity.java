@@ -162,7 +162,6 @@ public class MainActivity extends AppCompatActivity {
 	};
 	private void scheduleResendHint() {
 		resendHintHandler.removeCallbacks(resendHintRunnable);
-		voiceWarningHandler.removeCallbacks(hideVoiceWarning);
 		resendHintHandler.postDelayed(resendHintRunnable, RESEND_HINT_DELAY_MS);
 	}
 
@@ -409,77 +408,6 @@ public class MainActivity extends AppCompatActivity {
 
 	private ReceiveLevelView receiveLevelView;
 	private long lastReceiveMeterUpdateMs;
-	private View voiceWarningView;
-	private int speechLikeFrames;
-	private volatile boolean orVoicePilotDetected;
-	private int orVoicePilotConsecutiveFrames;
-	private int speechWindowFrames;
-	private int speechWindowHead;
-	private final boolean[] speechWindow = new boolean[10];
-	private long lastSpeechDetectionMs;
-	private final Handler voiceWarningHandler = new Handler(Looper.getMainLooper());
-	private final Runnable hideVoiceWarning = () -> { if (voiceWarningView != null) voiceWarningView.setVisibility(View.GONE); };
-
-
-	private class ReceiveLevelView extends View {
-		private final android.graphics.Paint meterPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-		private final android.graphics.RectF meterBounds = new android.graphics.RectF();
-		private final String meterTitle;
-		private float displayedLevel;
-		private android.graphics.LinearGradient meterGradient;
-		private int meterGradientWidth;
-		ReceiveLevelView(Context context, String title) { super(context); meterTitle = title; }
-		void setLevel(float level) {
-			displayedLevel = Math.max(Math.max(0f, Math.min(1f, level)), displayedLevel * 0.78f);
-			invalidate();
-		}
-		@Override protected void onDraw(android.graphics.Canvas canvas) {
-			super.onDraw(canvas);
-			float w = getWidth(), h = getHeight();
-			if (w <= 0f || h <= 0f) return;
-			float density = getResources().getDisplayMetrics().density;
-			meterPaint.setShader(null);
-			meterPaint.setColor(0xffb0bec5);
-			meterPaint.setTextSize(9f * density);
-			meterPaint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-			canvas.drawText(meterTitle, 1f, 9f * density, meterPaint);
-			float barTop = 13f * density, barBottom = Math.min(h, 22f * density);
-			float radius = Math.max(1f, (barBottom - barTop) / 2f);
-			meterBounds.set(0f, barTop, w, barBottom);
-			meterPaint.setColor(0xff263238);
-			canvas.drawRoundRect(meterBounds, radius, radius, meterPaint);
-			float fill = w * displayedLevel;
-			if (fill <= 0f) return;
-			if (meterGradient == null || meterGradientWidth != (int) w) {
-				meterGradient = new android.graphics.LinearGradient(0f, 0f, w, 0f,
-						new int[]{0xff69f02e, 0xff69f02e, 0xffffa000, 0xfff44336},
-						new float[]{0f, 0.68f, 0.88f, 1f}, android.graphics.Shader.TileMode.CLAMP);
-				meterGradientWidth = (int) w;
-			}
-			meterPaint.setShader(meterGradient);
-			meterBounds.set(0f, barTop, fill, barBottom);
-			canvas.drawRoundRect(meterBounds, radius, radius, meterPaint);
-			meterPaint.setShader(null);
-		}
-	}
-	private AudioRecord audioRecord;
-	private HandlerThread audioCallbackThread;
-	private Handler audioCallbackHandler;
-	private AudioTrack audioTrack;
-	private AudioTrack notificationTrack;
-	private AudioTrack receivedSpeechTrack;
-	private short[] receivedSpeechMonoBuffer;
-	private volatile boolean voiceRecording;
-	private volatile boolean voiceRecordStop;
-	private AudioRecord voiceRecorder;
-	private Thread voiceRecordThread;
-	private short[] voiceSamples = new short[8000 * 60];
-	private int voiceSampleCount;
-	private int microphoneGain = 4;
-	private static final int VOICE_SCRAMBLE_CARRIER_HZ = 3000;
-	private final Handler receivedSpeechVolumeHandler = new Handler(Looper.getMainLooper());
-	private int previousMediaVolume = -1;
-	private boolean mediaVolumeBoostActive;
 	private static final int ROUTE_AUTO = 0;
 	private static final int ROUTE_JACK = 1;
 	private static final int ROUTE_INTERNAL = 2;
@@ -596,12 +524,10 @@ public class MainActivity extends AppCompatActivity {
 			}
 			updateReceiveLevel(recordBuffer);
 			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
-				playReceivedSpeech(recordBuffer);
 				return;
 			}
 			int status = processDecoder();
 			final int STATUS_OKAY = 0, STATUS_FAIL = 1, STATUS_SYNC = 2, STATUS_DONE = 3, STATUS_HEAP = 4, STATUS_NOPE = 5, STATUS_PING = 6;
-			playReceivedSpeech(recordBuffer);
 			switch (status) {
 				case STATUS_OKAY: break;
 				case STATUS_FAIL: handler.post(() -> setStatus(getString(R.string.preamble_fail), true)); break;
@@ -644,189 +570,6 @@ public class MainActivity extends AppCompatActivity {
 			}
 		}
 	};
-
-	private boolean looksLikeSpeech(short[] samples) {
-		if (samples == null || samples.length < 128 || recordRate <= 0) return false;
-
-		// AudioRecord may deliver interleaved stereo. Analyze a mono signal so
-		// alternating left/right samples do not corrupt the zero-crossing rate.
-		int channels = recordChannel == 0 ? 1 : 2;
-		int monoCount = samples.length / channels;
-		if (monoCount < 128) return false;
-		int analyzedSamples = Math.min(monoCount, 2048);
-		int n = 1;
-		while (n < analyzedSamples) n <<= 1;
-		double[] re = new double[n];
-		double[] im = new double[n];
-		long sumSquares = 0L;
-		int crossings = 0;
-		short previous = 0;
-		for (int i = 0; i < analyzedSamples; i++) {
-			int sample;
-			if (channels == 2) sample = ((int) samples[i * 2] + (int) samples[i * 2 + 1]) / 2;
-			else sample = samples[i];
-			sumSquares += (long) sample * sample;
-			if (i > 0 && ((sample >= 0) != (previous >= 0))) crossings++;
-			previous = (short) sample;
-			double window = 0.5 - 0.5 * Math.cos(2.0 * Math.PI * i / Math.max(1, analyzedSamples - 1));
-			re[i] = sample * window;
-		}
-		double rms = Math.sqrt((double) sumSquares / analyzedSamples);
-		if (rms < 100.0 || rms > 30000.0) return false;
-
-		for (int i = 1, j = 0; i < n; i++) {
-			int bit = n >> 1;
-			for (; (j & bit) != 0; bit >>= 1) j ^= bit;
-			j ^= bit;
-			if (i < j) { double t = re[i]; re[i] = re[j]; re[j] = t; }
-		}
-		for (int len = 2; len <= n; len <<= 1) {
-			double angle = -2.0 * Math.PI / len;
-			double wr0 = Math.cos(angle), wi0 = Math.sin(angle);
-			for (int base = 0; base < n; base += len) {
-				double wr = 1.0, wi = 0.0;
-				for (int k = 0; k < len / 2; k++) {
-					int even = base + k, odd = even + len / 2;
-					double tr = wr * re[odd] - wi * im[odd];
-					double ti = wr * im[odd] + wi * re[odd];
-					re[odd] = re[even] - tr; im[odd] = im[even] - ti;
-					re[even] += tr; im[even] += ti;
-					double nextWr = wr * wr0 - wi * wi0;
-					wi = wr * wi0 + wi * wr0; wr = nextWr;
-				}
-			}
-		}
-		int low = Math.max(1, (int) (180.0 * n / recordRate));
-		int high = Math.min(n / 2, (int) (3800.0 * n / recordRate));
-		double logPower = 0.0, totalPower = 0.0;
-		int bins = 0;
-		for (int k = low; k <= high; k++) {
-			double power = re[k] * re[k] + im[k] * im[k] + 1.0;
-			logPower += Math.log(power);
-			totalPower += power;
-			bins++;
-		}
-		if (bins == 0 || totalPower <= 0.0) return false;
-		double flatness = Math.exp(logPower / bins) / (totalPower / bins);
-		double zeroCrossingRate = (double) crossings / analyzedSamples;
-		// Deliberately tolerant VAD for narrow-band radio speech. This only
-		// classifies the sound; it does not recognize or transcribe words.
-		return flatness < 0.72 && zeroCrossingRate > 0.002 && zeroCrossingRate < 0.42;
-	}
-
-	private void updateSpeechWarning(short[] samples) {
-		boolean candidate = looksLikeSpeech(samples);
-		speechWindow[speechWindowHead] = candidate;
-		speechWindowHead = (speechWindowHead + 1) % speechWindow.length;
-		speechWindowFrames = Math.min(speechWindowFrames + 1, speechWindow.length);
-		speechLikeFrames = 0;
-		for (int i = 0; i < speechWindowFrames; i++) if (speechWindow[i]) speechLikeFrames++;
-		long now = android.os.SystemClock.uptimeMillis();
-		if (speechWindowFrames >= 4 && speechLikeFrames >= 2) {
-			lastSpeechDetectionMs = now;
-			voiceWarningHandler.removeCallbacks(hideVoiceWarning);
-			if (voiceWarningView != null && voiceWarningView.getVisibility() != View.VISIBLE)
-				handler.post(() -> { if (voiceWarningView != null) voiceWarningView.setVisibility(View.VISIBLE); });
-		} else if (voiceWarningView != null && voiceWarningView.getVisibility() == View.VISIBLE
-				&& now - lastSpeechDetectionMs > 1200L) {
-			voiceWarningHandler.removeCallbacks(hideVoiceWarning);
-			voiceWarningHandler.postDelayed(hideVoiceWarning, 1200L);
-		}
-	}	private void playReceivedSpeech(short[] samples) {
-		if (samples == null || samples.length == 0 || recordRate <= 0) return;
-		boostMediaVolumeForReceivedSpeech();
-		try {
-			if (receivedSpeechTrack == null || receivedSpeechTrack.getState() != AudioTrack.STATE_INITIALIZED
-					|| receivedSpeechTrack.getSampleRate() != recordRate) {
-				releaseReceivedSpeechTrack();
-					int minimum = AudioTrack.getMinBufferSize(recordRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-					if (minimum <= 0) return;
-					receivedSpeechTrack = new AudioTrack(AudioManager.STREAM_MUSIC, recordRate,
-						AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
-						Math.max(minimum * 2, recordRate / 5 * 2), AudioTrack.MODE_STREAM);
-					if (receivedSpeechTrack.getState() != AudioTrack.STATE_INITIALIZED) {
-						releaseReceivedSpeechTrack();
-						return;
-					}
-					android.media.AudioDeviceInfo speaker = findAudioDevice(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, false);
-					if (speaker != null && !receivedSpeechTrack.setPreferredDevice(speaker))
-						android.util.Log.w("OrfeuszVoiceRx", "Built-in speaker route preference rejected");
-				}
-			int channels = recordChannel == 0 ? 1 : 2;
-			int count = samples.length / channels;
-			if (channels == 1) {
-				short[] descrambled = scrambleVoice(samples, count);
-				if (receivedSpeechTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) receivedSpeechTrack.play();
-				receivedSpeechTrack.write(descrambled, 0, descrambled.length, AudioTrack.WRITE_BLOCKING);
-			} else {
-				if (receivedSpeechMonoBuffer == null || receivedSpeechMonoBuffer.length < count)
-					receivedSpeechMonoBuffer = new short[count];
-				for (int i = 0; i < count; i++)
-					receivedSpeechMonoBuffer[i] = (short)(((int)samples[i * 2] + (int)samples[i * 2 + 1]) / 2);
-				short[] descrambled = scrambleVoice(receivedSpeechMonoBuffer, count);
-				if (receivedSpeechTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) receivedSpeechTrack.play();
-				receivedSpeechTrack.write(descrambled, 0, descrambled.length, AudioTrack.WRITE_BLOCKING);
-			}
-		} catch (Exception e) {
-			android.util.Log.w("OrfeuszVoiceRx", "Could not play received radio speech", e);
-			releaseReceivedSpeechTrack();
-		}
-	}
-
-	private void stopReceivedSpeechPlayback() {
-		if (receivedSpeechTrack != null && receivedSpeechTrack.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
-			try { receivedSpeechTrack.pause(); receivedSpeechTrack.flush(); }
-			catch (IllegalStateException ignored) { }
-		}
-		scheduleMediaVolumeRestore();
-	}
-
-	private void boostMediaVolumeForReceivedSpeech() {
-		receivedSpeechVolumeHandler.removeCallbacksAndMessages(null);
-		try {
-			AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-			if (manager == null) return;
-			if (!mediaVolumeBoostActive) {
-				previousMediaVolume = manager.getStreamVolume(AudioManager.STREAM_MUSIC);
-				mediaVolumeBoostActive = true;
-			}
-			int maximum = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-			if (manager.getStreamVolume(AudioManager.STREAM_MUSIC) < maximum)
-				manager.setStreamVolume(AudioManager.STREAM_MUSIC, maximum, 0);
-		} catch (Exception e) {
-			android.util.Log.w("OrfeuszVoiceRx", "Could not boost media volume", e);
-		}
-	}
-
-	private void scheduleMediaVolumeRestore() {
-		if (!mediaVolumeBoostActive) return;
-		receivedSpeechVolumeHandler.removeCallbacksAndMessages(null);
-		receivedSpeechVolumeHandler.postDelayed(this::restoreMediaVolumeAfterReceivedSpeech, 700L);
-	}
-
-	private void restoreMediaVolumeAfterReceivedSpeech() {
-		if (!mediaVolumeBoostActive) return;
-		try {
-			AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-			if (manager != null && previousMediaVolume >= 0)
-				manager.setStreamVolume(AudioManager.STREAM_MUSIC, previousMediaVolume, 0);
-		} catch (Exception e) {
-			android.util.Log.w("OrfeuszVoiceRx", "Could not restore media volume", e);
-		} finally {
-			previousMediaVolume = -1;
-			mediaVolumeBoostActive = false;
-		}
-	}
-
-	private void releaseReceivedSpeechTrack() {
-		AudioTrack track = receivedSpeechTrack;
-		receivedSpeechTrack = null;
-		if (track == null) return;
-		try { if (track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) track.stop(); }
-		catch (IllegalStateException ignored) { }
-		track.release();
-		receivedSpeechMonoBuffer = null;
-	}
 
 	private void updateReceiveLevel(short[] samples) {
 		if (samples == null || samples.length == 0) return;
@@ -1169,144 +912,6 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 
-	private void showMicrophoneGainSettings() {
-		LinearLayout panel = new LinearLayout(this);
-		panel.setOrientation(LinearLayout.VERTICAL);
-		panel.setPadding(24, 12, 24, 8);
-		TextView value = new TextView(this);
-		value.setText(getString(R.string.microphone_gain_value, microphoneGain));
-		value.setTextColor(getColor(R.color.white));
-		SeekBar seek = new SeekBar(this);
-		seek.setMax(6);
-		seek.setProgress(microphoneGain - 4);
-		seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-			@Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-				value.setText(getString(R.string.microphone_gain_value, progress + 4));
-			}
-			@Override public void onStartTrackingTouch(SeekBar bar) { }
-			@Override public void onStopTrackingTouch(SeekBar bar) { }
-		});
-		panel.addView(value);
-		panel.addView(seek);
-		new AlertDialog.Builder(this, R.style.Theme_AlertDialog).setTitle(R.string.microphone_gain)
-			.setView(panel).setPositiveButton(android.R.string.ok, (d, w) -> {
-				microphoneGain = seek.getProgress() + 4;
-				storeSettings();
-			}).setNegativeButton(R.string.back, (d, w) -> showInputSettingsMenu()).show();
-	}
-
-	private void startVoiceRecording() {
-		if (voiceRecording || audioRecord == null) return;
-		try {
-			stopListening();
-			voiceSamples = new short[8000 * 60];
-			voiceSampleCount = 0;
-			voiceRecordStop = false;
-			voiceRecorder = new AudioRecord(MediaRecorder.AudioSource.MIC, 8000,
-					AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 8192);
-			if (voiceRecorder.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("mic init");
-			voiceRecorder.startRecording();
-			voiceRecording = true;
-			binding.voiceRecordButton.setText(R.string.voice_recording);
-			setStatus(getString(R.string.voice_recording));
-			voiceRecordThread = new Thread(() -> {
-				short[] chunk = new short[1024];
-				long started = android.os.SystemClock.elapsedRealtime();
-				try {
-					while (!voiceRecordStop && voiceSampleCount < voiceSamples.length
-							&& android.os.SystemClock.elapsedRealtime() - started < 60000L) {
-						int n = voiceRecorder.read(chunk, 0, chunk.length, AudioRecord.READ_BLOCKING);
-						if (n > 0) {
-							int copy = Math.min(n, voiceSamples.length - voiceSampleCount);
-							for (int i = 0; i < copy; i++) {
-								int amplified = (int)(chunk[i] * Math.pow(10.0, (microphoneGain - 4) * 0.12));
-								voiceSamples[voiceSampleCount + i] = (short)Math.max(-32768, Math.min(32767, amplified));
-							}
-							voiceSampleCount += copy;
-						}
-					}
-				} catch (Exception e) { android.util.Log.w("OrfeuszVoice", "Recording stopped", e); }
-				finally {
-					try { voiceRecorder.stop(); } catch (Exception ignored) { }
-					voiceRecorder.release();
-					voiceRecorder = null;
-					voiceRecording = false;
-					handler.post(() -> {
-						binding.voiceRecordButton.setText(R.string.voice_record_button);
-						if (voiceSampleCount > 160) playVoiceMessage();
-						else { startListening(); setStatus(getString(R.string.listening)); }
-					});
-				}
-			}, "OrfeuszVoiceRecord");
-			voiceRecordThread.start();
-		} catch (Exception e) {
-			voiceRecording = false;
-			setStatus(getString(R.string.audio_recording_error));
-			startListening();
-		}
-	}
-
-	private void stopVoiceRecording() {
-		if (!voiceRecording) return;
-		voiceRecordStop = true;
-		AudioRecord recorder = voiceRecorder;
-		if (recorder != null) try { recorder.stop(); } catch (Exception ignored) { }
-	}
-
-	// Fixed 3 kHz analog voice-frequency inversion. The same transform is used
-	// on transmit and receive; it is deliberately always enabled.
-	private short[] scrambleVoice(short[] input, int count) {
-		short[] output = new short[count];
-		final int taps = 63, mid = taps / 2;
-		double[] hilbert = new double[taps];
-		for (int k = 0; k < taps; k++) {
-			int n = k - mid;
-			if (n != 0 && (Math.abs(n) & 1) == 1)
-				hilbert[k] = (2.0 / (Math.PI * n)) * (0.54 - 0.46 * Math.cos(2.0 * Math.PI * k / (taps - 1)));
-		}
-		for (int i = 0; i < count; i++) {
-			double q = 0;
-			for (int k = 0; k < taps; k++) {
-				int at = i + k - mid;
-				if (at >= 0 && at < count) q += input[at] * hilbert[k];
-			}
-			double phase = 2.0 * Math.PI * VOICE_SCRAMBLE_CARRIER_HZ * i / 8000.0;
-			double v = input[i] * Math.cos(phase) + q * Math.sin(phase);
-			output[i] = (short)Math.max(-32768, Math.min(32767, Math.round(v * 1.8)));
-		}
-		return output;
-	}
-
-	private void playVoiceMessage() {
-		stopListening();
-		final short[] scrambled = scrambleVoice(voiceSamples, voiceSampleCount);
-		new Thread(() -> {
-			AudioTrack track = null;
-			try {
-				int min = AudioTrack.getMinBufferSize(8000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-				track = new AudioTrack(AudioManager.STREAM_MUSIC, 8000, AudioFormat.CHANNEL_OUT_MONO,
-						AudioFormat.ENCODING_PCM_16BIT, Math.max(min * 2, 8192), AudioTrack.MODE_STREAM);
-				android.media.AudioDeviceInfo jack = findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, false);
-				if (jack == null) jack = findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, false);
-				if (jack == null || !track.setPreferredDevice(jack)) throw new IllegalStateException("Radio jack output unavailable");
-				track.play();
-				short[] tone = new short[8000 / 2];
-				for (int i = 0; i < tone.length; i++) {
-					double envelope = Math.min(1.0, Math.min(i / 240.0, (tone.length - i) / 240.0));
-					tone[i] = (short)(Math.sin(2.0 * Math.PI * 2500.0 * i / 8000.0) * 7000 * envelope);
-				}
-				track.write(tone, 0, tone.length, AudioTrack.WRITE_BLOCKING);
-				Thread.sleep(250L);
-				track.write(scrambled, 0, scrambled.length, AudioTrack.WRITE_BLOCKING);
-				track.stop();
-			} catch (Exception e) { android.util.Log.e("OrfeuszVoice", "Radio voice playback failed", e); }
-			finally {
-				if (track != null) { try { track.release(); } catch (Exception ignored) { } }
-				handler.post(() -> { startListening(); setStatus(getString(R.string.listening)); });
-			}
-		}, "OrfeuszVoiceTransmit").start();
-	}
-
 	private void stopListening() {
 		if (audioRecord != null) {
 			try {
@@ -1337,7 +942,6 @@ public class MainActivity extends AppCompatActivity {
 
 	void detachAudioForReplacement() {
 		releaseAudioRecord();
-		releaseReceivedSpeechTrack();
 	}
 
 	private void initAudioRecord(boolean restart) {
@@ -1650,7 +1254,6 @@ public class MainActivity extends AppCompatActivity {
 		edit.putInt("outputRate", outputRate);
 		edit.putInt("outputChannel", outputChannel);
 		edit.putInt("recordChannel", recordChannel);
-		edit.putInt("microphoneGain", microphoneGain);
 		edit.putInt("audioSource", audioSource);
 		edit.putInt("carrierFrequency", carrierFrequency);
 		edit.putInt("noiseSymbols", noiseSymbols);
@@ -1699,7 +1302,6 @@ public class MainActivity extends AppCompatActivity {
 			recordRate = outputRate;
 			outputChannel = pref.getInt("outputChannel", 0);
 			recordChannel = pref.getInt("recordChannel", 0);
-			microphoneGain = Math.max(4, Math.min(10, pref.getInt("microphoneGain", 4)));
 			audioSource = pref.getInt("audioSource", MediaRecorder.AudioSource.DEFAULT);
 			carrierFrequency = pref.getInt("carrierFrequency", defaultCarrierFrequency);
 			noiseSymbols = pref.getInt("noiseSymbols", defaultNoiseSymbols);
@@ -1727,7 +1329,6 @@ public class MainActivity extends AppCompatActivity {
 			recordRate = outputRate;
 			outputChannel = state.getInt("outputChannel", 0);
 			recordChannel = state.getInt("recordChannel", 0);
-			microphoneGain = Math.max(4, Math.min(10, getPreferences(Context.MODE_PRIVATE).getInt("microphoneGain", 4)));
 			audioSource = state.getInt("audioSource", MediaRecorder.AudioSource.DEFAULT);
 			carrierFrequency = state.getInt("carrierFrequency", defaultCarrierFrequency);
 			noiseSymbols = state.getInt("noiseSymbols", defaultNoiseSymbols);
@@ -1749,7 +1350,6 @@ public class MainActivity extends AppCompatActivity {
 		}
 		EdgeToEdge.enable(this);
 		binding = ActivityMainBinding.inflate(getLayoutInflater());
-		voiceWarningView = binding.voiceWarning;
 		handler = new Handler(getMainLooper());
 		setContentView(binding.getRoot());
 		installChatScrollChrome();
@@ -1798,11 +1398,6 @@ public class MainActivity extends AppCompatActivity {
 		binding.callsignInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});
 		binding.callsignInput.setText(getPreferences(Context.MODE_PRIVATE).getString("groupChannel", ""));
 		binding.callsignLayout.setError(null);
-		binding.voiceRecordButton.setOnTouchListener((view, event) -> {
-			if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) { startVoiceRecording(); return true; }
-			if (event.getAction() == android.view.MotionEvent.ACTION_UP || event.getAction() == android.view.MotionEvent.ACTION_CANCEL) { stopVoiceRecording(); return true; }
-			return true;
-		});
 		binding.pingButton.setOnClickListener(v -> transmitAvailability());
 		binding.partnersButton.setOnClickListener(v -> showPartnerList());
 		binding.sendLocationButton.setOnClickListener(v -> requestLocationForSharing());
@@ -2909,8 +2504,6 @@ public class MainActivity extends AppCompatActivity {
 	private boolean exitCleanupDone;
 
 	private void exitNormally() {
-		voiceRecordStop = true;
-		if (voiceRecorder != null) { try { voiceRecorder.stop(); } catch (Exception ignored) { } voiceRecorder.release(); voiceRecorder = null; }
 
 		storeSettings();
 		exitCleanupDone = true;
@@ -3298,8 +2891,6 @@ public class MainActivity extends AppCompatActivity {
 	@Override
 	protected void onDestroy() {
 		resendHintHandler.removeCallbacks(resendHintRunnable);
-		receivedSpeechVolumeHandler.removeCallbacksAndMessages(null);
-		restoreMediaVolumeAfterReceivedSpeech();
 		if (notificationTrack != null) {
 			try { notificationTrack.stop(); } catch (IllegalStateException ignored) { }
 			notificationTrack.release();
