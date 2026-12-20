@@ -339,10 +339,14 @@ public class MainActivity extends AppCompatActivity {
 						bmp=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);Canvas canvas=new Canvas(bmp);canvas.drawColor(Color.rgb(105,105,105));Paint pp=new Paint(Paint.FILTER_BITMAP_FLAG);
 						for(int ti=0;ti<4;ti++)if(!rp[ti+3].equals("-")){byte[] tb=android.util.Base64.decode(rp[ti+3],android.util.Base64.DEFAULT);Bitmap part=BitmapFactory.decodeByteArray(tb,0,tb.length);if(part!=null){canvas.drawBitmap(part,null,new android.graphics.Rect((ti%2)*160,(ti/2)*160,(ti%2+1)*160,(ti/2+1)*160),pp);part.recycle();}}
 					}else{byte[] bytes=android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()),android.util.Base64.DEFAULT);bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bmp==null)throw new IllegalArgumentException("Invalid image");}
-					messageImage.setImageBitmap(bmp);android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();int sw=metrics.widthPixels;float scale=Math.min(3f,Math.min((float)Math.min((int)(320*metrics.density), (int)(sw*.70f)-(int)(28*metrics.density))/bmp.getWidth(),(float)(480*metrics.density)/bmp.getHeight()));
+					messageImage.setImageBitmap(bmp);
+                    final Bitmap imageToSave = bmp;
+                    messageImage.setOnLongClickListener(v -> { saveImageToGallery(imageToSave); return true; });
+                    messageImage.setContentDescription("Kép. Hosszan nyomva mentés a galériába.");
+                    android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();int sw=metrics.widthPixels;float scale=Math.min(3f,Math.min((float)Math.min((int)(320*metrics.density), (int)(sw*.70f)-(int)(28*metrics.density))/bmp.getWidth(),(float)(480*metrics.density)/bmp.getHeight()));
 					android.widget.LinearLayout.LayoutParams ip=new android.widget.LinearLayout.LayoutParams(Math.max(1,Math.round(bmp.getWidth()*scale)),Math.max(1,Math.round(bmp.getHeight()*scale)));ip.topMargin=(int)(4*metrics.density);messageImage.setLayoutParams(ip);messageImage.setVisibility(View.VISIBLE);
 				} catch(Exception ignored){imageDecodeFailed=true;messageImage.setVisibility(View.GONE);} }
-				else { messageImage.setImageDrawable(null); messageImage.setVisibility(View.GONE); }
+				else { messageImage.setOnLongClickListener(null); messageImage.setContentDescription(null); messageImage.setImageDrawable(null); messageImage.setVisibility(View.GONE); }
 			}
 			if (rasterMessage) { String[] rp=body.split("\\|",7); int got=0; if(rp.length==7)for(int ri=3;ri<7;ri++)if(!rp[ri].equals("-"))got++; body=got==4?"":getString(R.string.image_raster_partial,got); }
 			if (imagePending) {
@@ -1855,6 +1859,36 @@ public class MainActivity extends AppCompatActivity {
 	private String decodePrivateBody(String item) {
 		try { String[] parts = item.split("\\|", 4); return new String(android.util.Base64.decode(parts[2], android.util.Base64.NO_WRAP), StandardCharsets.UTF_8); }
 		catch (Exception ignored) { return ""; }
+	}
+
+	private void saveImageToGallery(Bitmap bitmap) {
+		if (bitmap == null || bitmap.isRecycled()) return;
+		String filename = "Orfeusz_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".jpg";
+		ContentValues values = new ContentValues();
+		values.put(MediaStore.Images.Media.DISPLAY_NAME, filename);
+		values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+			values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Orfeusz");
+			values.put(MediaStore.Images.Media.IS_PENDING, 1);
+		}
+		Uri imageUri = null;
+		try {
+			imageUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+			if (imageUri == null) throw new IllegalStateException("Gallery insert failed");
+			try (OutputStream output = getContentResolver().openOutputStream(imageUri)) {
+				if (output == null || !bitmap.compress(Bitmap.CompressFormat.JPEG, 95, output))
+					throw new IllegalStateException("Image write failed");
+			}
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+				ContentValues ready = new ContentValues();
+				ready.put(MediaStore.Images.Media.IS_PENDING, 0);
+				getContentResolver().update(imageUri, ready, null, null);
+			}
+			android.widget.Toast.makeText(this, "Kép elmentve a galériába.", android.widget.Toast.LENGTH_SHORT).show();
+		} catch (Exception e) {
+			if (imageUri != null) try { getContentResolver().delete(imageUri, null, null); } catch (Exception ignored) { }
+			android.widget.Toast.makeText(this, "Nem sikerült elmenteni a képet.", android.widget.Toast.LENGTH_LONG).show();
+		}
 	}
 
 	private void chooseImageForPrivateChat() {
