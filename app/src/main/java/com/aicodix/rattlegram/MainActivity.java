@@ -242,7 +242,7 @@ public class MainActivity extends AppCompatActivity {
 				if (!rawHint.startsWith(LOCATION_MARKER)) {
 					long sentAt = 0L;
 					if (alternateItems == null) {
-						sentAt = getPreferences(Context.MODE_PRIVATE).getLong("or_last_group_outgoing_at", 0L);
+						sentAt = conversationPrefs().getLong("or_last_group_outgoing_at", 0L);
 					} else if (!privateChatMessages.isEmpty()) {
 						String[] privateParts = privateChatMessages.get(privateChatMessages.size() - 1).split("\\|", 6);
 						if (privateParts.length > 5) try { sentAt = Long.parseLong(privateParts[5]); } catch (NumberFormatException ignored) { }
@@ -1760,7 +1760,13 @@ public class MainActivity extends AppCompatActivity {
 				}
 			}
 			target.apply();
-			legacy.edit().putBoolean(migrationKey, true).apply();
+			SharedPreferences.Editor legacyCleanup = legacy.edit();
+			for (String oldKey : legacy.getAll().keySet()) {
+				if (oldKey.matches("m[0-9]+") || oldKey.startsWith("or_dm_") || oldKey.equals("or_partners")
+						|| oldKey.equals("draftText") || oldKey.equals("archiveRestoreNoticeShown")
+						|| oldKey.equals("or_last_group_outgoing_at")) legacyCleanup.remove(oldKey);
+			}
+			legacyCleanup.putBoolean(migrationKey, true).apply();
 		}
 		return scoped;
 	}
