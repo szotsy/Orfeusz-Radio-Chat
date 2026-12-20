@@ -200,4 +200,15 @@ The resulting text message from the COFDMTV decoder is the only data that gets s
     <string name="image_receiving_label">Image incoming, please do not send another message.</string>
     <string name="image_message_label">📷 Image</string>
     <string name="image_receive_failed">Image transfer failed. Please ask the sender to send it again.</string>
+
+    <string name="ai_enhance_title">Local AI image enhancement – Real-ESRGAN</string>
+    <string name="ai_enhance_warning">AI image enhancement notice. Artificial intelligence estimates and adds image details. The enhanced image may differ from reality; do not use it as evidence or authentic documentation.</string>
+    <string name="ai_enhance_action">Enhance image</string>
+    <string name="ai_enhance_busy">An image enhancement is already running.</string>
+    <string name="ai_enhance_working">Enhancing image…</string>
+    <string name="ai_enhance_result">Enhanced image – original unchanged</string>
+    <string name="ai_enhance_save">Save to gallery</string>
+    <string name="ai_enhance_saved">Enhanced image saved to Pictures/Orfeusz</string>
+    <string name="ai_enhance_save_failed">Could not save the enhanced image.</string>
+    <string name="ai_enhance_failed">Image enhancement failed: %1$s</string>
 </resources>
