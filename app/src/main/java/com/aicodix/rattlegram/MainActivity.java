@@ -406,8 +406,56 @@ public class MainActivity extends AppCompatActivity {
 	private final int audioFormat = AudioFormat.ENCODING_PCM_16BIT;
 	private final int sampleSize = 2;
 
+	private class ReceiveLevelView extends View {
+		private final android.graphics.Paint meterPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+		private final android.graphics.RectF meterBounds = new android.graphics.RectF();
+		private final String meterTitle;
+		private float displayedLevel;
+		private android.graphics.LinearGradient meterGradient;
+		private int meterGradientWidth;
+		ReceiveLevelView(Context context, String title) { super(context); meterTitle = title; }
+		void setLevel(float level) {
+			displayedLevel = Math.max(Math.max(0f, Math.min(1f, level)), displayedLevel * 0.78f);
+			invalidate();
+		}
+		@Override protected void onDraw(android.graphics.Canvas canvas) {
+			super.onDraw(canvas);
+			float w = getWidth(), h = getHeight();
+			if (w <= 0f || h <= 0f) return;
+			float density = getResources().getDisplayMetrics().density;
+			meterPaint.setShader(null);
+			meterPaint.setColor(0xffb0bec5);
+			meterPaint.setTextSize(9f * density);
+			meterPaint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+			canvas.drawText(meterTitle, 1f, 9f * density, meterPaint);
+			float barTop = 13f * density, barBottom = Math.min(h, 22f * density);
+			float radius = Math.max(1f, (barBottom - barTop) / 2f);
+			meterBounds.set(0f, barTop, w, barBottom);
+			meterPaint.setColor(0xff263238);
+			canvas.drawRoundRect(meterBounds, radius, radius, meterPaint);
+			float fill = w * displayedLevel;
+			if (fill <= 0f) return;
+			if (meterGradient == null || meterGradientWidth != (int) w) {
+				meterGradient = new android.graphics.LinearGradient(0f, 0f, w, 0f,
+						new int[]{0xff69f02e, 0xff69f02e, 0xffffa000, 0xfff44336},
+						new float[]{0f, 0.68f, 0.88f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+				meterGradientWidth = (int) w;
+			}
+			meterPaint.setShader(meterGradient);
+			meterBounds.set(0f, barTop, fill, barBottom);
+			canvas.drawRoundRect(meterBounds, radius, radius, meterPaint);
+			meterPaint.setShader(null);
+		}
+	}
+
 	private ReceiveLevelView receiveLevelView;
 	private long lastReceiveMeterUpdateMs;
+	private AudioRecord audioRecord;
+	private HandlerThread audioCallbackThread;
+	private Handler audioCallbackHandler;
+	private AudioTrack audioTrack;
+	private AudioTrack notificationTrack;
+
 	private static final int ROUTE_AUTO = 0;
 	private static final int ROUTE_JACK = 1;
 	private static final int ROUTE_INTERNAL = 2;
@@ -2302,13 +2350,12 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void showInputSettingsMenu() {
-		String[] rows = {getString(R.string.audio_source), getString(R.string.channel), getString(R.string.microphone_gain)};
+		String[] rows = {getString(R.string.audio_source), getString(R.string.channel)};
 		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
 				.setTitle(R.string.input)
 				.setItems(rows, (dialog, which) -> {
 					if (which == 0) showAudioSourceSettings();
 					else if (which == 1) showInputChannelSettings();
-					else if (which == 2) showMicrophoneGainSettings();
 				}).setNegativeButton(R.string.back, (dialog, which) -> showAudioSettingsMenu()).show();
 	}	private void showOutputSettingsMenu() {
 		String[] rows = {getString(R.string.channel), getString(R.string.carrier_frequency),
