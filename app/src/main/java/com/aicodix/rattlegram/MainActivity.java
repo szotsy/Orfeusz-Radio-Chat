@@ -2001,69 +2001,39 @@ public class MainActivity extends AppCompatActivity {
 		if(activePrivatePartner==null||!ensureCallSign())return;
 		try {
 			Bitmap src = decodeSelectedImage(uri);
-			if(src==null)throw new IllegalArgumentException("Invalid image");
-			List<byte[]> tiles;try{tiles=compressRasterTiles(src);}finally{src.recycle();}
+			byte[] jpeg;
+			try { jpeg = compressRadioImage(src); } finally { src.recycle(); }
 			String id=UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase(Locale.ROOT);
-			List<String> packets=new ArrayList<>();
-			for(int t=0;t<4;t++){
-				byte[] tile=tiles.get(t);CRC32 crc=new CRC32();crc.update(tile);String crcText=String.format(Locale.US,"%08X",crc.getValue());
-				String enc=android.util.Base64.encodeToString(tile,android.util.Base64.NO_WRAP);int chunk=64,total=(enc.length()+chunk-1)/chunk;
-				for(int f=0;f<total;f++){
-					String data=enc.substring(f*chunk,Math.min(enc.length(),(f+1)*chunk));
-					String body=String.format(Locale.US,"ORIMG2|%s|320|320|%d|%02d|%02d|%s|%s",id,t,f,total,crcText,data);
-					String mid=UUID.randomUUID().toString().replace("-","").substring(0,8);
-					String wire="ORMSG1|D|"+activePrivatePartner+"|"+mid+"|"+body;
-					if(wire.getBytes(StandardCharsets.US_ASCII).length>170)throw new IllegalStateException("Raster packet exceeds modem frame");
-					packets.add(wire);
-				}
+			String encoded=android.util.Base64.encodeToString(jpeg,android.util.Base64.NO_WRAP);
+			final int chunkSize=120;
+			int total=(encoded.length()+chunkSize-1)/chunkSize;
+			if(total<1||total>24)throw new IllegalStateException("A kép túl nagy a rádiós átvitelhez.");
+			CRC32 crc=new CRC32();crc.update(jpeg);
+			String crcText=String.format(Locale.US,"%08X",crc.getValue());
+			List<String> packets=new ArrayList<>(total);
+			for(int i=0;i<total;i++) {
+				String part=encoded.substring(i*chunkSize,Math.min(encoded.length(),(i+1)*chunkSize));
+				String body="ORIMG1|"+id+"|"+String.format(Locale.US,"%02d",i)+"|"+String.format(Locale.US,"%02d",total)+"|"+crcText+"|"+part;
+				String mid=UUID.randomUUID().toString().replace("-","").substring(0,8);
+				String wire="ORMSG1|D|"+activePrivatePartner+"|"+mid+"|"+body;
+				if(wire.getBytes(StandardCharsets.US_ASCII).length>170)throw new IllegalStateException("A képcsomag túllépi a modem keretméretét.");
+				packets.add(wire);
 			}
-			String body=RASTER_PREFIX+"320|320|"+android.util.Base64.encodeToString(tiles.get(0),android.util.Base64.NO_WRAP)+"|"+android.util.Base64.encodeToString(tiles.get(1),android.util.Base64.NO_WRAP)+"|"+android.util.Base64.encodeToString(tiles.get(2),android.util.Base64.NO_WRAP)+"|"+android.util.Base64.encodeToString(tiles.get(3),android.util.Base64.NO_WRAP);
-			List<String> saved=loadPrivateMessages(activePrivatePartner);saved.add(encodePrivateItem("O",id,body,"sent")+"|"+System.currentTimeMillis());
-			savePrivateMessages(activePrivatePartner,saved);refreshPrivateChat();imageTransmitQueue.clear();imageTransmitQueue.addAll(packets);
-			imageSending=true;stopListening();continueImageTransmission();
-			android.widget.Toast.makeText(this,getString(R.string.image_sending,tiles.get(0).length+tiles.get(1).length+tiles.get(2).length+tiles.get(3).length,packets.size()),android.widget.Toast.LENGTH_LONG).show();
-		}catch(Exception ex){android.util.Log.e("OrfeuszImage","Raster preparation failed",ex);String why=ex.getMessage()==null?ex.getClass().getSimpleName():ex.getMessage();android.widget.Toast.makeText(this,"A kép rádiós előkészítése sikertelen: "+why,android.widget.Toast.LENGTH_LONG).show();}
-	}
-
-	// A fixed 320x320 canvas preserves aspect ratio; unused borders are intentionally gray.
-	// Four independently JPEG-encoded quadrants allow partial reconstruction after packet loss.
-	private List<byte[]> compressRasterTiles(Bitmap source)throws Exception{
-		Bitmap canvas=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);
-		try {
-			Canvas canvasDraw=new Canvas(canvas);
-			canvasDraw.drawColor(Color.rgb(105,105,105));
-			float scale=Math.min(320f/source.getWidth(),320f/source.getHeight());
-			int w=Math.max(1,Math.round(source.getWidth()*scale));
-			int h=Math.max(1,Math.round(source.getHeight()*scale));
-			Bitmap fitted=Bitmap.createScaledBitmap(source,w,h,true);
-			canvasDraw.drawBitmap(fitted,(320-w)/2f,(320-h)/2f,new Paint(Paint.FILTER_BITMAP_FLAG));
-			fitted.recycle();
-			List<byte[]> result=new ArrayList<>(4);
-			final int maxTileBytes=700;
-			final int[] dimensions={160,144,128,112,96,80,64,48,32,24,16,8};
-			final int[] qualities={72,60,48,36,28,20,14,9,5,2,1};
-			for(int tile=0;tile<4;tile++) {
-				Bitmap quadrant=Bitmap.createBitmap(canvas,(tile%2)*160,(tile/2)*160,160,160);
-				byte[] accepted=null;
-				try {
-					for(int dimension:dimensions) {
-						Bitmap scaled=dimension==160?quadrant:Bitmap.createScaledBitmap(quadrant,dimension,dimension,true);
-						try {
-							for(int quality:qualities) {
-								ByteArrayOutputStream out=new ByteArrayOutputStream();
-								if(!scaled.compress(Bitmap.CompressFormat.JPEG,quality,out)) continue;
-								byte[] candidate=out.toByteArray();
-								if(candidate.length>=20&&candidate.length<=maxTileBytes) { accepted=candidate; break; }
-							}
-						} finally { if(scaled!=quadrant) scaled.recycle(); }
-						if(accepted!=null) break;
-					}
-				} finally { quadrant.recycle(); }
-				if(accepted==null) throw new IllegalStateException("A képrészlet nem alakítható rádiós méretűvé.");
-				result.add(accepted);
-			}
-			return result;
-		} finally { canvas.recycle(); }
+			List<String> saved=loadPrivateMessages(activePrivatePartner);
+			saved.add(encodePrivateItem("O",id,PRIVATE_IMAGE_PREFIX+encoded,"sent")+"|"+System.currentTimeMillis());
+			savePrivateMessages(activePrivatePartner,saved);
+			refreshPrivateChat();
+			imageTransmitQueue.clear();
+			imageTransmitQueue.addAll(packets);
+			imageSending=true;
+			stopListening();
+			continueImageTransmission();
+			android.widget.Toast.makeText(this,getString(R.string.image_sending,jpeg.length,packets.size()),android.widget.Toast.LENGTH_LONG).show();
+		}catch(Exception ex){
+			android.util.Log.e("OrfeuszImage","Image preparation failed",ex);
+			String why=ex.getMessage()==null?ex.getClass().getSimpleName():ex.getMessage();
+			android.widget.Toast.makeText(this,"A kép rádiós előkészítése sikertelen: "+why,android.widget.Toast.LENGTH_LONG).show();
+		}
 	}
 
 	private void receiveRasterTile(String sender,String wire){
@@ -2110,7 +2080,7 @@ public class MainActivity extends AppCompatActivity {
 		width = Math.max(1, Math.round(width * scale)); height = Math.max(1, Math.round(height * scale));
 		Bitmap scaled = Bitmap.createScaledBitmap(source, width, height, true);
 		try {
-			// The radio protocol allows at most 24 chunks (2592 Base64 characters).
+			// The radio protocol allows at most 24 chunks (2880 Base64 characters).
 			// Keep reducing dimensions until the JPEG is guaranteed to fit, including
 			// very narrow portrait photos; do not stop at an arbitrary width threshold.
 			for (int pass = 0; pass < 24; pass++) {
@@ -2119,7 +2089,7 @@ public class MainActivity extends AppCompatActivity {
 					if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, out))
 						throw new IllegalStateException("JPEG compression failed");
 					byte[] bytes = out.toByteArray();
-					if (bytes.length <= 1600) return bytes;
+					if (bytes.length <= 1800) return bytes;
 				}
 				if (width <= 24 || height <= 24) break;
 				int nextW = Math.max(24, Math.round(width * 0.78f));
@@ -2131,7 +2101,7 @@ public class MainActivity extends AppCompatActivity {
 			ByteArrayOutputStream out = new ByteArrayOutputStream();
 			scaled.compress(Bitmap.CompressFormat.JPEG, 8, out);
 			byte[] result = out.toByteArray();
-			if (result.length > 1600) throw new IllegalStateException("Image exceeds radio transfer limit even at minimum size");
+			if (result.length > 1800) throw new IllegalStateException("Image exceeds radio transfer limit even at minimum size");
 			return result;
 		} finally { if (!scaled.isRecycled()) scaled.recycle(); }
 	}
