@@ -214,7 +214,7 @@ public class MainActivity extends AppCompatActivity {
 				decodingFailedItem = failedHeader.length > 2
 						&& failedHeader[2].equals(getString(R.string.decoding_failed));
 			}
-			boolean showResendHint = decodingFailedItem;
+			boolean showResendHint = decodingFailedItem && isLatestRealMessage;
 			if (isLatestRealMessage && item.startsWith(OUTGOING_MARKER)) {
 				String rawHint = item.substring(OUTGOING_MARKER.length());
 				if (rawHint.startsWith(DELIVERED_MARKER)) rawHint = rawHint.substring(DELIVERED_MARKER.length());
