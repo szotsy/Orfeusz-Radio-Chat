@@ -249,8 +249,13 @@ public class MainActivity extends AppCompatActivity {
 					if (alternateItems == null) {
 						sentAt = conversationPrefs().getLong("or_last_group_outgoing_at", 0L);
 					} else if (!privateChatMessages.isEmpty()) {
-						String[] privateParts = privateChatMessages.get(privateChatMessages.size() - 1).split("\\|", 6);
-						if (privateParts.length > 5) try { sentAt = Long.parseLong(privateParts[5]); } catch (NumberFormatException ignored) { }
+						String lastPrivateBody = decodePrivateBody(privateChatMessages.get(privateChatMessages.size() - 1));
+						if (lastPrivateBody.startsWith(PRIVATE_IMAGE_PREFIX) || lastPrivateBody.startsWith(PRIVATE_IMAGE_PENDING_PREFIX)
+								|| lastPrivateBody.startsWith(PRIVATE_IMAGE_FAILED_PREFIX)) sentAt = 0L;
+						else {
+							String[] privateParts = privateChatMessages.get(privateChatMessages.size() - 1).split("\\|", 6);
+							if (privateParts.length > 5) try { sentAt = Long.parseLong(privateParts[5]); } catch (NumberFormatException ignored) { }
+						}
 					}
 					showResendHint = sentAt > 0L && System.currentTimeMillis() - sentAt >= RESEND_HINT_DELAY_MS;
 				}
@@ -1634,6 +1639,8 @@ public class MainActivity extends AppCompatActivity {
 			String[] headerParts = parts[0].split(" - ", 3);
 			String info = headerParts.length > 2 ? headerParts[2].replaceFirst(":$", "") : "";
 			String resendText = info.equals(getString(R.string.sent_ping)) ? "" : (parts.length > 1 ? parts[1] : "");
+			if (privateMode && (resendText.startsWith(PRIVATE_IMAGE_PREFIX) || resendText.startsWith(PRIVATE_IMAGE_PENDING_PREFIX)
+					|| resendText.startsWith(PRIVATE_IMAGE_FAILED_PREFIX))) return true;
 			if (privateMode) sendPrivateMessage(activePrivatePartner, resendText);
 			else transmitMessage(resendText);
 			return true;
