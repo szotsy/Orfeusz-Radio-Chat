@@ -475,6 +475,12 @@ public class MainActivity extends AppCompatActivity {
 	private int previousMediaVolume = -1;
 	private boolean mediaVolumeBoostActive;
 	private volatile boolean digitalReceiveActive;
+	// Analogue receive squelch: open above this PCM RMS level, close with hysteresis.
+	private static final double VOICE_SQUELCH_OPEN_RMS = 700.0;
+	private static final double VOICE_SQUELCH_CLOSE_RMS = 480.0;
+	private static final long VOICE_SQUELCH_HANGOVER_MS = 220L;
+	private boolean voiceSquelchOpen;
+	private long voiceSquelchLastAboveThresholdMs;
 	private volatile boolean pttActive;
 	private int configuredPttKeyCode;
 	private boolean capturingPttKey;
@@ -609,10 +615,14 @@ public class MainActivity extends AppCompatActivity {
 			long receiveNow = android.os.SystemClock.elapsedRealtime();
 			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
 				updateReceiveLevel(recordBuffer);
-				// No digital modem frame is being decoded. Route the complete radio
-				// receive audio to the speaker; digital reception remains muted.
-				if (!digitalReceiveActive && !pttActive) playReceivedSpeech(recordBuffer);
-				else stopReceivedSpeechPlayback();
+				// Analogue squelch: suppress idle hiss and open only when the
+				// received radio level rises above the configured minimum.
+				if (!digitalReceiveActive && !pttActive && passesVoiceSquelch(recordBuffer))
+					playReceivedSpeech(recordBuffer);
+				else {
+					voiceSquelchOpen = false;
+					stopReceivedSpeechPlayback();
+				}
 				return;
 			}
 			int status = processDecoder();
@@ -629,10 +639,14 @@ public class MainActivity extends AppCompatActivity {
 			boolean digitalFrame = digitalReceiveActive || status == STATUS_SYNC
 					|| status == STATUS_DONE || status == STATUS_NOPE || status == STATUS_PING;
 			if (status == STATUS_SYNC) digitalReceiveActive = true;
-			// Every non-digital radio frame is audible, without speech/VAD filtering.
+			// Apply the same level-based analogue squelch after modem decoding.
 			// Digital modem frames stay muted; PTT transmission takes priority.
-			if (!digitalFrame && !pttActive) playReceivedSpeech(recordBuffer);
-			else stopReceivedSpeechPlayback();
+			if (!digitalFrame && !pttActive && passesVoiceSquelch(recordBuffer))
+				playReceivedSpeech(recordBuffer);
+			else {
+				voiceSquelchOpen = false;
+				stopReceivedSpeechPlayback();
+			}
 			updateReceiveLevel(recordBuffer);
 			switch (status) {
 				case STATUS_OKAY:
@@ -828,6 +842,29 @@ public class MainActivity extends AppCompatActivity {
 			voiceWarningHandler.removeCallbacks(hideVoiceWarning);
 			voiceWarningHandler.postDelayed(hideVoiceWarning, 1200L);
 		}
+	}
+
+	private boolean passesVoiceSquelch(short[] samples) {
+		if (samples == null || samples.length == 0) return false;
+		int channels = recordChannel == 0 ? 1 : 2;
+		int count = samples.length / channels;
+		if (count <= 0) return false;
+		long sumSquares = 0L;
+		for (int i = 0; i < count; i++) {
+			int sample = channels == 1 ? samples[i]
+					: (((int) samples[i * 2] + (int) samples[i * 2 + 1]) / 2);
+			sumSquares += (long) sample * sample;
+		}
+		double rms = Math.sqrt((double) sumSquares / count);
+		long now = android.os.SystemClock.elapsedRealtime();
+		if (rms >= VOICE_SQUELCH_OPEN_RMS) {
+			voiceSquelchOpen = true;
+			voiceSquelchLastAboveThresholdMs = now;
+		} else if (voiceSquelchOpen && rms < VOICE_SQUELCH_CLOSE_RMS
+				&& now - voiceSquelchLastAboveThresholdMs > VOICE_SQUELCH_HANGOVER_MS) {
+			voiceSquelchOpen = false;
+		}
+		return voiceSquelchOpen;
 	}
 
 	private void playReceivedSpeech(short[] samples) {
