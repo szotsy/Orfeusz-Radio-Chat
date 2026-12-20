@@ -609,9 +609,10 @@ public class MainActivity extends AppCompatActivity {
 			long receiveNow = android.os.SystemClock.elapsedRealtime();
 			if (!feedDecoder(recordBuffer, recordCount, recordChannel)) {
 				updateReceiveLevel(recordBuffer);
-				// The capture input is the radio/headset line. Never monitor it through
-				// the phone loudspeaker: that creates an acoustic/electrical feedback loop.
-				stopReceivedSpeechPlayback();
+				// Pass genuine analogue speech only. Silence, hiss and modem-like noise
+				// stay muted, preventing the feedback that occurred with open monitoring.
+				if (!pttActive && looksLikeSpeech(recordBuffer)) playReceivedSpeech(recordBuffer);
+				else stopReceivedSpeechPlayback();
 				return;
 			}
 			int status = processDecoder();
@@ -628,9 +629,10 @@ public class MainActivity extends AppCompatActivity {
 			boolean digitalFrame = digitalReceiveActive || status == STATUS_SYNC
 					|| status == STATUS_DONE || status == STATUS_NOPE || status == STATUS_PING;
 			if (status == STATUS_SYNC) digitalReceiveActive = true;
-			// Do not route live radio input back to the phone loudspeaker.
-			// Digital decoding continues normally; received message alerts remain separate.
-			stopReceivedSpeechPlayback();
+			// Keep digital modem frames muted. Only voice-like analogue frames are
+			// played; PTT transmission always takes priority over receive monitoring.
+			if (!digitalFrame && !pttActive && looksLikeSpeech(recordBuffer)) playReceivedSpeech(recordBuffer);
+			else stopReceivedSpeechPlayback();
 			updateReceiveLevel(recordBuffer);
 			switch (status) {
 				case STATUS_OKAY:
@@ -1014,7 +1016,6 @@ public class MainActivity extends AppCompatActivity {
 			// Message alerts are hard-routed to the built-in loudspeaker, regardless of
 			// the radio input/output route selected by the user. Never fall back to jack.
 			android.media.AudioDeviceInfo speaker = findAudioDevice(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, false);
-			if (speaker == null) return;
 			releaseReceivedSpeechTrack();
 		if (notificationTrack != null) {
 				try { notificationTrack.stop(); } catch (IllegalStateException ignored) { }
@@ -1076,11 +1077,10 @@ public class MainActivity extends AppCompatActivity {
 					.setSampleRate(sampleRate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
 			toneTrack = new AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
 					.setBufferSizeInBytes(pcm.length * 2).setTransferMode(AudioTrack.MODE_STATIC).build();
-			if (!toneTrack.setPreferredDevice(speaker)) {
-				android.util.Log.w("OrfeuszAudio", "Built-in speaker routing rejected; notification suppressed");
-				toneTrack.release();
-				return;
-			}
+			// Speaker preference is best-effort: some Android devices reject an
+			// explicit route even though their default notification route is usable.
+			if (speaker != null && !toneTrack.setPreferredDevice(speaker))
+				android.util.Log.w("OrfeuszAudio", "Speaker preference rejected; using system notification route");
 			if (toneTrack.write(pcm, 0, pcm.length) != pcm.length) { toneTrack.release(); return; }
 			notificationTrack = toneTrack;
 			AudioTrack completedTrack = toneTrack;
