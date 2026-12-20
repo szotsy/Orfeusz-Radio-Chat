@@ -759,7 +759,7 @@ public class MainActivity extends AppCompatActivity {
 	private String qualityColor(float precisionRatio) {
 		if (Float.isNaN(precisionRatio) || Float.isInfinite(precisionRatio) || precisionRatio <= 0f) return "R";
 		double snrDb = 10.0 * Math.log10(precisionRatio);
-		return snrDb >= 12.0 ? "G" : (snrDb >= 6.0 ? "Y" : "R");
+		return snrDb >= 8.0 ? "G" : (snrDb >= 4.0 ? "Y" : "R");
 	}
 
 	private void setStatus(String str, boolean tmp) { }
