@@ -1999,28 +1999,45 @@ public class MainActivity extends AppCompatActivity {
 	// A fixed 320x320 canvas preserves aspect ratio; unused borders are intentionally gray.
 	// Four independently JPEG-encoded quadrants allow partial reconstruction after packet loss.
 	private List<byte[]> compressRasterTiles(Bitmap source)throws Exception{
-		Bitmap canvas=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);Canvas c=new Canvas(canvas);c.drawColor(Color.rgb(105,105,105));
-		float scale=Math.min(320f/source.getWidth(),320f/source.getHeight());int w=Math.max(1,Math.round(source.getWidth()*scale)),h=Math.max(1,Math.round(source.getHeight()*scale));
-		Bitmap fitted=Bitmap.createScaledBitmap(source,w,h,true);Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);c.drawBitmap(fitted,(320-w)/2f,(320-h)/2f,paint);fitted.recycle();
-		try{
-			// Allow larger JPEG tiles so detailed photos remain recognizable.
-			// Each tile is still split into 64-character radio fragments, keeping
-			// every modem frame below the 170-byte payload limit.
-			// Stay within the receiver's 16-fragment limit (64 Base64 chars each),
-			// while allowing a useful increase over the original 400-byte ceiling.
+		Bitmap canvas=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);
+		Canvas c=new Canvas(canvas); c.drawColor(Color.rgb(105,105,105));
+		float scale=Math.min(320f/source.getWidth(),320f/source.getHeight());
+		int w=Math.max(1,Math.round(source.getWidth()*scale)),h=Math.max(1,Math.round(source.getHeight()*scale));
+		Bitmap fitted=Bitmap.createScaledBitmap(source,w,h,true);
+		Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
+		c.drawBitmap(fitted,(320-w)/2f,(320-h)/2f,paint); fitted.recycle();
+		try {
+			// 700 bytes encode to at most 936 Base64 characters: 15 radio fragments,
+			// safely below the receiver's 16-fragment protocol limit.
 			final int maxTileBytes=700;
-			for(int pass=0,inner=320;pass<12;pass++){
-				List<byte[]> list=new ArrayList<>();boolean all=true;
-				for(int t=0;t<4;t++){
-					Bitmap part=Bitmap.createBitmap(canvas,(t%2)*160,(t/2)*160,160,160);ByteArrayOutputStream out=new ByteArrayOutputStream();boolean ok=false;
-					for(int q:new int[]{65,55,45,35,28,22,16,12,8}){out.reset();part.compress(Bitmap.CompressFormat.JPEG,q,out);if(out.size()<=maxTileBytes){ok=true;break;}}
-					part.recycle();list.add(out.toByteArray());if(!ok)all=false;
+			final int[] qualities={72,64,56,48,40,32,24,18,14,10,7,5,3,2,1};
+			int inner=320;
+			for(int pass=0;pass<20;pass++) {
+				List<byte[]> list=new ArrayList<>(4); boolean all=true;
+				for(int t=0;t<4;t++) {
+					Bitmap part=Bitmap.createBitmap(canvas,(t%2)*160,(t/2)*160,160,160);
+					byte[] encoded=null;
+					try {
+						for(int q:qualities) {
+							ByteArrayOutputStream out=new ByteArrayOutputStream();
+							if(!part.compress(Bitmap.CompressFormat.JPEG,q,out)) continue;
+							if(out.size()>=20&&out.size()<=maxTileBytes) { encoded=out.toByteArray(); break; }
+						}
+					} finally { part.recycle(); }
+					if(encoded==null) all=false;
+					list.add(encoded);
 				}
-				if(all)return list;
-				inner=Math.max(96,Math.round(inner*0.82f)); Bitmap smaller=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565); Canvas nc=new Canvas(smaller); nc.drawColor(Color.rgb(105,105,105)); nc.drawBitmap(canvas,null,new android.graphics.Rect((320-inner)/2,(320-inner)/2,(320+inner)/2,(320+inner)/2),paint); canvas.recycle(); canvas=smaller; c=nc;
+				if(all) return list;
+				for(byte[] tile:list) if(tile==null) { /* retry at reduced image scale */ }
+				if(inner<=24) break;
+				int next=Math.max(24,Math.round(inner*0.78f));
+				Bitmap smaller=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);
+				Canvas nc=new Canvas(smaller); nc.drawColor(Color.rgb(105,105,105));
+				nc.drawBitmap(canvas,null,new android.graphics.Rect((320-next)/2,(320-next)/2,(320+next)/2,(320+next)/2),paint);
+				canvas.recycle(); canvas=smaller; c=nc; inner=next;
 			}
-			throw new IllegalStateException("A kép túl összetett a rádiós tömörítéshez. Próbálj kisebb képet.");
-		}finally{if(!canvas.isRecycled())canvas.recycle();}
+			throw new IllegalStateException("A kép nem tömöríthető a rádiós keretbe. Válassz kisebb képet vagy vágd meg.");
+		} finally { if(!canvas.isRecycled()) canvas.recycle(); }
 	}
 
 	private void receiveRasterTile(String sender,String wire){
@@ -2036,7 +2053,7 @@ public class MainActivity extends AppCompatActivity {
 			tr.timeout=()->{if(incomingRasterTiles.get(key)==timed){incomingRasterTiles.remove(key);updateRasterStatus(sender,id);}};handler.postDelayed(tr.timeout,20000L);
 			for(String part:tr.fragments)if(part==null)return;StringBuilder joined=new StringBuilder();for(String part:tr.fragments)joined.append(part);
 			byte[] jpg=android.util.Base64.decode(joined.toString(),android.util.Base64.DEFAULT);CRC32 crc=new CRC32();crc.update(jpg);
-			if(jpg.length<20||jpg.length>400||!String.format(Locale.US,"%08X",crc.getValue()).equalsIgnoreCase(tr.crc))throw new IllegalArgumentException("Tile CRC mismatch");
+			if(jpg.length<20||jpg.length>700||!String.format(Locale.US,"%08X",crc.getValue()).equalsIgnoreCase(tr.crc))throw new IllegalArgumentException("Tile CRC mismatch");
 			Bitmap decoded=BitmapFactory.decodeByteArray(jpg,0,jpg.length);if(decoded==null)throw new IllegalArgumentException("Invalid JPEG tile");decoded.recycle();
 			incomingRasterTiles.remove(key);storeRasterTile(sender,id,tile,android.util.Base64.encodeToString(jpg,android.util.Base64.NO_WRAP));updateRasterStatus(sender,id);
 		}catch(Exception ex){android.util.Log.w("OrfeuszImage","Rejected raster tile",ex);}
