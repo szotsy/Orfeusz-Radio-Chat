@@ -2159,7 +2159,15 @@ public class MainActivity extends AppCompatActivity {
 		List<String> saved=loadPrivateMessages(sender);
 		for(int i=0;i<saved.size();i++){String[] old=saved.get(i).split("\\|",4);if(old.length<3||!old[1].equalsIgnoreCase(id))continue;
 			String body=decodePrivateBody(saved.get(i));if(!body.startsWith(RASTER_PREFIX))return;String[] p=body.split("\\|",7);int count=0;for(int n=3;n<7;n++)if(!p[n].equals("-"))count++;
-			saved.set(i,encodePrivateItem(old[0],id,body,count==4?"received":"partial"));savePrivateMessages(sender,saved);
+			saved.set(i,encodePrivateItem(old[0],id,body,count==4?"received":"partial"));
+			if(count==4){
+				// Once all image tiles have arrived, remove the temporary incomplete-image notice.
+				for(int n=saved.size()-1;n>=0;n--){
+					String[] notice=saved.get(n).split("\\\\|",4);
+					if(notice.length>=3&&notice[0].equals("S")&&decodePrivateBody(saved.get(n)).equals("A kép hiányosan érkezett meg. A hiányzó képcsomagok újraküldése folyamatban."))saved.remove(n);
+				}
+			}
+			savePrivateMessages(sender,saved);
 			if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat(true, false);return;}
 	}
 
