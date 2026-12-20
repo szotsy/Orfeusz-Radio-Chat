@@ -2113,7 +2113,7 @@ public class MainActivity extends AppCompatActivity {
 			imageTransmitQueue.addAll(packets);
 			// Lock the current chat viewport before refreshing the newly-added image row.
 			imageSending=true;
-			refreshPrivateChat();
+			refreshPrivateChat(false, true);
 			stopListening();
 			continueImageTransmission();
 			android.widget.Toast.makeText(this,getString(R.string.image_sending,jpeg.length,packets.size()),android.widget.Toast.LENGTH_LONG).show();
@@ -2152,14 +2152,14 @@ public class MainActivity extends AppCompatActivity {
 		for(int i=0;i<saved.size();i++){String[] old=saved.get(i).split("\\|",4);if(old.length<3||!old[1].equalsIgnoreCase(id))continue;
 			String[] p=decodePrivateBody(saved.get(i)).split("\\|",7);if(p.length!=7||!p[0].equals("ORRASTER2"))return;p[tile+3]=encoded;
 			saved.set(i,encodePrivateItem(old[0],id,p[0]+"|"+p[1]+"|"+p[2]+"|"+p[3]+"|"+p[4]+"|"+p[5]+"|"+p[6],"receiving"));savePrivateMessages(sender,saved);
-			if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat();return;}
+			if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat(true, false);return;}
 	}
 	private void updateRasterStatus(String sender,String id){
 		List<String> saved=loadPrivateMessages(sender);
 		for(int i=0;i<saved.size();i++){String[] old=saved.get(i).split("\\|",4);if(old.length<3||!old[1].equalsIgnoreCase(id))continue;
 			String body=decodePrivateBody(saved.get(i));if(!body.startsWith(RASTER_PREFIX))return;String[] p=body.split("\\|",7);int count=0;for(int n=3;n<7;n++)if(!p[n].equals("-"))count++;
 			saved.set(i,encodePrivateItem(old[0],id,body,count==4?"received":"partial"));savePrivateMessages(sender,saved);
-			if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat();return;}
+			if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat(true, false);return;}
 	}
 
 	private byte[] compressRadioImage(Bitmap source) throws Exception {
@@ -2326,7 +2326,7 @@ public class MainActivity extends AppCompatActivity {
 			if (!replaced) saved.add(encodePrivateItem("I", fields[1], body, "received"));
 			savePrivateMessages(sender, saved);
 			incomingImages.remove(key);
-			if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
+			if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat(true, false);
 			handler.postDelayed(() -> transmitRawPayload("ORIMGACK1|" + fields[1]), 1800L);
 		} catch (Exception error) {
 			ImageTransfer failedTransfer = incomingImages.remove(key);
@@ -2986,13 +2986,15 @@ public class MainActivity extends AppCompatActivity {
 		}
 	}
 
-	private void refreshPrivateChat() {
+	private void refreshPrivateChat() { refreshPrivateChat(false, false); }
+
+	private void refreshPrivateChat(boolean preserveImagePosition, boolean followLatest) {
 		if (activePrivatePartner == null) return;
 		// Preserve the reader's viewport when a message/status update rebuilds the adapter.
 		android.widget.ListView chatList = binding == null ? null : binding.messages;
 		// During radio image transmission, never auto-follow the growing chat.
 		// Keep the exact visible row anchored, even if a refresh is triggered by an ACK/NACK.
-		boolean preserveViewport = imageSending || imagePickerActive;
+		boolean preserveViewport = (imageSending && !followLatest) || imagePickerActive || preserveImagePosition;
 		boolean keepAtBottom = !preserveViewport && (chatList == null || chatList.getCount() == 0 || isChatListAtBottom(chatList));
 		int anchorPosition = imagePickerActive && imagePickerAnchorPosition >= 0 ? imagePickerAnchorPosition
 				: (chatList == null ? 0 : chatList.getFirstVisiblePosition());
@@ -3028,7 +3030,7 @@ public class MainActivity extends AppCompatActivity {
 					+ qualityPrefix(quality) + entry);
 		}
 		if (privateMessageAdapter != null) privateMessageAdapter.notifyDataSetChanged();
-		if (keepAtBottom) {
+		if (followLatest || keepAtBottom) {
 			scrollChatToLatest();
 		} else if (chatList != null) {
 			chatList.post(() -> {
