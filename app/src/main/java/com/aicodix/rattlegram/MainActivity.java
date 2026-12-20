@@ -310,7 +310,7 @@ public class MainActivity extends AppCompatActivity {
 			boolean imagePending = body.startsWith(PRIVATE_IMAGE_PENDING_PREFIX);
 			boolean imageMessage = body.startsWith(PRIVATE_IMAGE_PREFIX);
 			if (messageImage != null) {
-				if (imageMessage) { try { byte[] bytes = android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()), android.util.Base64.DEFAULT); Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length); if (bmp == null) throw new IllegalArgumentException("Invalid image"); messageImage.setImageBitmap(bmp); android.util.DisplayMetrics metrics = getResources().getDisplayMetrics(); int maxWidth = (int) (240 * metrics.density); int maxHeight = (int) (320 * metrics.density); float scale = Math.min(1.0f, Math.min((float) maxWidth / bmp.getWidth(), (float) maxHeight / bmp.getHeight())); android.widget.LinearLayout.LayoutParams imageParams = new android.widget.LinearLayout.LayoutParams(Math.max(1, Math.round(bmp.getWidth() * scale)), Math.max(1, Math.round(bmp.getHeight() * scale))); imageParams.topMargin = (int) (4 * metrics.density); messageImage.setLayoutParams(imageParams); messageImage.setVisibility(View.VISIBLE); } catch (Exception ignored) { messageImage.setVisibility(View.GONE); } }
+				if (imageMessage) { try { byte[] bytes = android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()), android.util.Base64.DEFAULT); Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length); if (bmp == null) throw new IllegalArgumentException("Invalid image"); messageImage.setImageBitmap(bmp); android.util.DisplayMetrics metrics = getResources().getDisplayMetrics(); int maxWidth = (int) (480 * metrics.density); int maxHeight = (int) (720 * metrics.density); float scale = Math.min(1.0f, Math.min((float) maxWidth / bmp.getWidth(), (float) maxHeight / bmp.getHeight())); android.widget.LinearLayout.LayoutParams imageParams = new android.widget.LinearLayout.LayoutParams(Math.max(1, Math.round(bmp.getWidth() * scale)), Math.max(1, Math.round(bmp.getHeight() * scale))); imageParams.topMargin = (int) (4 * metrics.density); messageImage.setLayoutParams(imageParams); messageImage.setVisibility(View.VISIBLE); } catch (Exception ignored) { messageImage.setVisibility(View.GONE); } }
 				else { messageImage.setImageDrawable(null); messageImage.setVisibility(View.GONE); }
 			}
 			if (imagePending) body = getString(R.string.image_receiving_label);
@@ -382,7 +382,7 @@ public class MainActivity extends AppCompatActivity {
 			// LinkMovementMethod opens tapped URLs through Android's default browser handler.
 			Linkify.addLinks(text, Linkify.WEB_URLS);
 			text.setMovementMethod(LinkMovementMethod.getInstance());
-			text.setVisibility(locationMessage ? View.GONE : View.VISIBLE);
+			text.setVisibility(locationMessage || imageMessage ? View.GONE : View.VISIBLE);
 			container.setGravity(outgoing ? Gravity.END : Gravity.START);
 			if (locationMessage) {
 				// GPS uses its own glow card; keep the outer message container transparent.
@@ -1914,28 +1914,35 @@ public class MainActivity extends AppCompatActivity {
 
 	private byte[] compressRadioImage(Bitmap source) throws Exception {
 		int width = source.getWidth(), height = source.getHeight();
-		float scale = Math.min(1f, Math.min(320f / width, 240f / height));
+		float scale = Math.min(1f, Math.min(320f / width, 320f / height));
 		width = Math.max(1, Math.round(width * scale)); height = Math.max(1, Math.round(height * scale));
 		Bitmap scaled = Bitmap.createScaledBitmap(source, width, height, true);
 		try {
-			for (int pass = 0; pass < 6; pass++) {
-				for (int quality : new int[]{78, 72, 66, 60, 54, 48, 42, 36, 30}) {
+			// The radio protocol allows at most 24 chunks (2592 Base64 characters).
+			// Keep reducing dimensions until the JPEG is guaranteed to fit, including
+			// very narrow portrait photos; do not stop at an arbitrary width threshold.
+			for (int pass = 0; pass < 24; pass++) {
+				for (int quality : new int[]{82, 74, 66, 58, 50, 42, 34, 26, 18, 12}) {
 					ByteArrayOutputStream out = new ByteArrayOutputStream();
-					scaled.compress(Bitmap.CompressFormat.JPEG, quality, out);
-					byte[] bytes = out.toByteArray(); if (bytes.length <= 1600) return bytes;
+					if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, out))
+						throw new IllegalStateException("JPEG compression failed");
+					byte[] bytes = out.toByteArray();
+					if (bytes.length <= 1600) return bytes;
 				}
-				if (width <= 128 || height <= 96) break;
-				int nextW = Math.max(128, (int)(width * 0.88f)), nextH = Math.max(96, (int)(height * 0.88f));
+				if (width <= 24 || height <= 24) break;
+				int nextW = Math.max(24, Math.round(width * 0.78f));
+				int nextH = Math.max(24, Math.round(height * 0.78f));
+				if (nextW == width && nextH == height) break;
 				Bitmap smaller = Bitmap.createScaledBitmap(scaled, nextW, nextH, true);
 				scaled.recycle(); scaled = smaller; width = nextW; height = nextH;
 			}
-			ByteArrayOutputStream out = new ByteArrayOutputStream(); scaled.compress(Bitmap.CompressFormat.JPEG, 28, out);
+			ByteArrayOutputStream out = new ByteArrayOutputStream();
+			scaled.compress(Bitmap.CompressFormat.JPEG, 8, out);
 			byte[] result = out.toByteArray();
-			if (result.length > 1600) throw new IllegalStateException("Unable to fit image into radio transfer");
+			if (result.length > 1600) throw new IllegalStateException("Image exceeds radio transfer limit even at minimum size");
 			return result;
 		} finally { if (!scaled.isRecycled()) scaled.recycle(); }
 	}
-
 	private void continueImageTransmission() {
 		if (!imageSending || audioTrack == null) return;
 		if (imageTransmitQueue.isEmpty()) {
