@@ -1,5 +1,5 @@
 name: Build Orfeusz debug APK
-# Rebuild after restoring built-in microphone routing and monochrome bitmap fixes.
+# Rebuild after improving image status contrast on light bubbles.
 
 on:
   push:
