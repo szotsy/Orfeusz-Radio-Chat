@@ -2213,7 +2213,11 @@ public class MainActivity extends AppCompatActivity {
 
 	private byte[] compressRadioImage(Bitmap source, boolean monochrome) throws Exception {
 		int width = source.getWidth(), height = source.getHeight();
-		float scale = Math.min(1f, Math.min(480f / width, 480f / height));
+		// Fast monochrome mode deliberately targets about half the radio payload.
+		// At the fixed modem frame size this typically cuts the fragment count and airtime roughly in half.
+		final int maxDimension = monochrome ? 360 : 480;
+		final int maxBytes = monochrome ? 2200 : 4500;
+		float scale = Math.min(1f, Math.min((float)maxDimension / width, (float)maxDimension / height));
 		width = Math.max(1, Math.round(width * scale)); height = Math.max(1, Math.round(height * scale));
 		Bitmap resized = Bitmap.createScaledBitmap(source, width, height, true);
 		Bitmap scaled = monochrome ? resized.copy(Bitmap.Config.ARGB_8888, true) : resized;
@@ -2239,11 +2243,11 @@ public class MainActivity extends AppCompatActivity {
 					if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, out))
 						throw new IllegalStateException("JPEG compression failed");
 					byte[] bytes = out.toByteArray();
-					if (bytes.length <= 4500) return bytes;
+					if (bytes.length <= maxBytes) return bytes;
 				}
-				if (width <= 24 || height <= 24) break;
-				int nextW = Math.max(24, Math.round(width * 0.88f));
-				int nextH = Math.max(24, Math.round(height * 0.88f));
+				if (width <= 12 || height <= 12) break;
+				int nextW = Math.max(12, Math.round(width * 0.88f));
+				int nextH = Math.max(12, Math.round(height * 0.88f));
 				if (nextW == width && nextH == height) break;
 				Bitmap smaller = Bitmap.createScaledBitmap(scaled, nextW, nextH, true);
 				scaled.recycle(); scaled = smaller; width = nextW; height = nextH;
@@ -2251,7 +2255,7 @@ public class MainActivity extends AppCompatActivity {
 			ByteArrayOutputStream out = new ByteArrayOutputStream();
 			scaled.compress(Bitmap.CompressFormat.JPEG, 20, out);
 			byte[] result = out.toByteArray();
-			if (result.length > 4500) throw new IllegalStateException("Image exceeds radio transfer limit even at minimum size");
+			if (result.length > maxBytes) throw new IllegalStateException("Image exceeds selected radio transfer size limit");
 			return result;
 		} finally { if (!scaled.isRecycled()) scaled.recycle(); }
 	}
