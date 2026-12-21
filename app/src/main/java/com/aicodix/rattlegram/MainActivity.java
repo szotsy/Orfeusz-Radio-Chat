@@ -3553,7 +3553,10 @@ public class MainActivity extends AppCompatActivity {
 		for (String partner : new ArrayList<>(partners)) {
 			if (loadPrivateMessages(partner).isEmpty()) partners.remove(partner);
 		}
-		conversationPrefs().edit().putStringSet("or_partners", new LinkedHashSet<>(partners)).apply();
+		conversationPrefs().edit().putStringSet("or_partners", new LinkedHashSet<>(partners)).commit();
+		// Publish the deletion to the external archive immediately, so a reinstall
+		// cannot restore messages that the user deliberately deleted.
+		saveConversationArchive();
 		if (activePrivatePartner != null) {
 			if (!partners.contains(activePrivatePartner)) closePrivateChat();
 			else refreshPrivateChat();
@@ -3565,9 +3568,15 @@ public class MainActivity extends AppCompatActivity {
 		SharedPreferences.Editor editor = pref.edit();
 		SharedPreferences conversation = conversationPrefs();
 		SharedPreferences.Editor conversationEditor = conversation.edit();
-		for (String key : conversation.getAll().keySet()) if (key.matches("m[0-9]+") || key.startsWith("or_dm_")) conversationEditor.remove(key);
-		conversationEditor.remove("or_partners"); conversationEditor.apply();
+		for (String key : conversation.getAll().keySet()) {
+			if (key.matches("m[0-9]+") || key.startsWith("or_dm_") || key.startsWith("privateChannel_")) conversationEditor.remove(key);
+		}
+		conversationEditor.remove("or_partners");
+		conversationEditor.commit();
 		partners.clear(); privateDrafts.clear();
+		// Replace the archive with the post-deletion state before leaving this screen.
+		archiveDebounceHandler.removeCallbacks(archiveSaveRunnable);
+		saveConversationArchive();
 		if (activePrivatePartner != null) refreshPrivateChat();
 	}
 
