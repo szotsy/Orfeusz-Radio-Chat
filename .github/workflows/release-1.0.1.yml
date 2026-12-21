@@ -87,6 +87,15 @@ jobs:
           test -s "$KEYSTORE_PATH"
           echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
+      - name: Download GaterV3 Restore FP32 ONNX model
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets
+          curl --fail --location --retry 3 \
+            "https://github.com/Phhofm/models/releases/download/1xgaterv3_r_restore/1xgaterv3_r_restore_fp32_op17_onnxslim.onnx" \
+            --output app/src/main/assets/1xgaterv3_r_restore_fp32.onnx
+          test "$(stat -c%s app/src/main/assets/1xgaterv3_r_restore_fp32.onnx)" -gt 80000000
+
       - name: Build signed release APK
         run: |
           chmod +x ./gradlew
