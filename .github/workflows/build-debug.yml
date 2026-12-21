@@ -1,5 +1,6 @@
 name: Build Orfeusz debug APK
 # Rebuild after locking text transmission during outgoing and incoming image transfers.
+# Includes the latest image-quality and conversation-archive deletion fixes.
 
 on:
   push:
