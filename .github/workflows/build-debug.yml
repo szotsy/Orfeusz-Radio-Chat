@@ -65,6 +65,11 @@ jobs:
             --output app/src/main/assets/1xgaterv3_r_restore_fp32.onnx
           test "$(stat -c%s app/src/main/assets/1xgaterv3_r_restore_fp32.onnx)" -gt 80000000
 
+      - name: Set up Python for ONNX inspection
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Inspect GaterV3 ONNX tensor contract
         run: |
           set -euo pipefail
