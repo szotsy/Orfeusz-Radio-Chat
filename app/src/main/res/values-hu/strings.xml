@@ -111,6 +111,22 @@ Az alkalmazás egy kis méretű, ideiglenes memóriapuffert használ, amelyet fo
 A készülék tartós tárhelyére kizárólag a dekódolt szöveges üzenetek kerülnek.</string>
     <string name="about">Az Orfeusz Rattlegramról</string>
     <string name="about_text">Orfeusz Rattlegram %1$s
+\n\nAz Orfeusz Radio Chat saját fejlesztésű kiegészítései a GNU GPL v3 (GPL-3.0-only) licenc alatt érhetők el. A teljes licencszöveg a forráskódot tartalmazó GitHub-tároló LICENSE fájljában található.
+\n\nRATTLEGRAM – 0BSD
+\nAz alkalmazás az Ahmet Inan által készített, a https://github.com/aicodix/rattlegram címen elérhető Rattlegram forráskódjára épül. A felhasznált Rattlegram-verzió: 1.19.
+\nCopyright (C) 2022 Ahmet Inan &lt;inan@aicodix.de&gt;
+\nA szoftver bármilyen célra, díj ellenében vagy díjmentesen használható, másolható, módosítható és terjeszthető. A szoftver „adott állapotban” kerül rendelkezésre bocsátásra, minden kifejezett vagy vélelmezett garancia nélkül; a szerző a használatából eredő károkért nem vállal felelősséget.
+\nA teljes 0BSD licencszöveg: https://github.com/szotsy/Orfeusz-Radio-Chat/blob/rebuild-from-v1.0.6/THIRD_PARTY_LICENSES/RATTLEGRAM-0BSD.txt
+\n\nGATERV3 RESTORE FP32 AI MODELL – CC BY 4.0
+\nModell: 1xgaterv3_r_restore_fp32_op17_onnxslim.onnx. Szerző: Philip Hofmann (Phhofm). Forrás: https://github.com/Phhofm/models/releases/tag/1xgaterv3_r_restore
+\nLicenc: Creative Commons Attribution 4.0 International (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+\nA modell változtatás nélkül kerül terjesztésre. A szerző és a forrás feltüntetése a licenc szerinti attribúció része.
+\n\nONNX RUNTIME ANDROID – MIT
+\nMicrosoft ONNX Runtime Android 1.20.0. Licenc: MIT. https://github.com/microsoft/onnxruntime/blob/main/LICENSE
+\n\nANDROIDX ÉS MATERIAL COMPONENTS – APACHE LICENSE 2.0
+\nA közvetlen Android-függőségek között szerepelnek. Licenc: https://www.apache.org/licenses/LICENSE-2.0
+\n\nA harmadik féltől származó összetevők részletes felsorolása és licencadatai: https://github.com/szotsy/Orfeusz-Radio-Chat/blob/rebuild-from-v1.0.6/THIRD_PARTY_NOTICES.md
+\n\nA teljes licenc- és forráskód-nyilatkozat a GitHub-tárolóban található.</string>
 \n\nRádiós szöveges üzenetküldő alkalmazás. Rövid szöveges üzeneteket és pingeket továbbít hangfrekvenciás modem segítségével.
 \n\nAz alkalmazás a Rattlegram nyílt forráskódú projektjére épül. Az eredeti modem- és jelfeldolgozó komponensek:
 \n\nOFDM modem: https://github.com/aicodix/modem
