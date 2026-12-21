@@ -2187,9 +2187,11 @@ public class MainActivity extends AppCompatActivity {
 		int width = source.getWidth(), height = source.getHeight();
 		float scale = Math.min(1f, Math.min(480f / width, 480f / height));
 		width = Math.max(1, Math.round(width * scale)); height = Math.max(1, Math.round(height * scale));
-		Bitmap scaled = Bitmap.createScaledBitmap(source, width, height, true);
+		Bitmap resized = Bitmap.createScaledBitmap(source, width, height, true);
+		Bitmap scaled = monochrome ? resized.copy(Bitmap.Config.ARGB_8888, true) : resized;
+		if (monochrome && scaled != resized) resized.recycle();
 		try {
-			// Convert only the resized bitmap to grayscale to avoid allocating a full-resolution pixel buffer.
+			// Work on a mutable copy: createScaledBitmap may return the original immutable bitmap.
 			if (monochrome) {
 				int[] pixels = new int[width * height];
 				scaled.getPixels(pixels, 0, width, 0, 0, width, height);
