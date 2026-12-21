@@ -2302,7 +2302,7 @@ public class MainActivity extends AppCompatActivity {
 			scaled.setPixels(pixels, 0, width, 0, 0, width, height);
 
 			// Keep the full 480px maximum dimension; select the best JPEG quality
-			// that fits the existing 4500-byte radio payload budget.
+			// that fits the recipient-specific 45-packet radio payload budget.
 			for (int quality : new int[]{95, 92, 90, 88, 86, 84, 82, 80, 78, 76, 74, 72, 70, 68, 66, 64, 62, 60, 58, 56, 54, 52, 50, 48, 46, 44, 42, 40, 38, 36, 34, 32, 30, 28, 26, 24, 22, 20}) {
 				ByteArrayOutputStream out = new ByteArrayOutputStream();
 				if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, out))
@@ -2428,7 +2428,7 @@ public class MainActivity extends AppCompatActivity {
 		String key = sender.toUpperCase(Locale.ROOT) + ":" + fields[1];
 		try {
 			int sequence = Integer.parseInt(fields[2]), total = Integer.parseInt(fields[3]);
-			if (total < 1 || total > 48 || sequence < 0 || sequence >= total || fields[5].length() > 140) return;
+			if (total < 1 || total > 45 || sequence < 0 || sequence >= total || fields[5].length() > 140) return;
 			ImageTransfer transfer = incomingImages.get(key);
 			if (transfer == null) {
 				if (incomingImages.size() >= 3) return;
