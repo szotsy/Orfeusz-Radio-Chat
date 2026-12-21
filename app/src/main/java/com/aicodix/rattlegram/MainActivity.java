@@ -168,6 +168,7 @@ public class MainActivity extends AppCompatActivity {
 	private String imageTransmitPartner;
 	private String imageTransmitEncoded;
 	// Keep the private-chat viewport anchored while the external photo picker is open.
+	private boolean privateImageMonochrome;
 	private boolean imagePickerActive;
 	private int imagePickerAnchorPosition = -1;
 	private int imagePickerAnchorTop;
@@ -1982,17 +1983,26 @@ public class MainActivity extends AppCompatActivity {
 			android.widget.Toast.makeText(this, R.string.image_private_only, android.widget.Toast.LENGTH_SHORT).show();
 			return;
 		}
+		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
+			.setTitle("Kép küldési módja")
+			.setItems(new String[]{"Színes – lassabb", "Fekete-fehér – gyorsabb"}, (dialog, which) -> {
+				privateImageMonochrome = which == 1;
+				openPrivateImagePicker();
+			})
+			.setNegativeButton("Mégse", null)
+			.show();
+	}
+
+	private void openPrivateImagePicker() {
 		captureImagePickerViewport();
 		imagePickerActive = true;
 		try {
 			Intent intent;
 			if (Build.VERSION.SDK_INT >= 33) {
-				// Use Android's system Photo Picker instead of MIUI Gallery's provider URI.
 				intent = new Intent(MediaStore.ACTION_PICK_IMAGES);
 				intent.setType("image/*");
 				intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 			} else {
-				// SAF returns a document URI with an explicit read grant.
 				intent = new Intent(Intent.ACTION_GET_CONTENT);
 				intent.addCategory(Intent.CATEGORY_OPENABLE);
 				intent.setType("image/*");
@@ -2082,7 +2092,23 @@ public class MainActivity extends AppCompatActivity {
 		try {
 			Bitmap src = decodeSelectedImage(uri);
 			byte[] jpeg;
-			try { jpeg = compressRadioImage(src); } finally { src.recycle(); }
+			try {
+				if (privateImageMonochrome) {
+					int width = src.getWidth(), height = src.getHeight();
+					int[] pixels = new int[width * height];
+					src.getPixels(pixels, 0, width, 0, 0, width, height);
+					for (int p = 0; p < pixels.length; p++) {
+						int color = pixels[p];
+						int gray = (int)(0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color));
+						pixels[p] = Color.argb(Color.alpha(color), gray, gray, gray);
+					}
+					Bitmap mono = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+					mono.setPixels(pixels, 0, width, 0, 0, width, height);
+					try { jpeg = compressRadioImage(mono); } finally { mono.recycle(); }
+				} else {
+					jpeg = compressRadioImage(src);
+				}
+			} finally { src.recycle(); }
 			String id=UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase(Locale.ROOT);
 			String encoded=android.util.Base64.encodeToString(jpeg,android.util.Base64.NO_WRAP);
 			CRC32 crc=new CRC32();crc.update(jpeg);
