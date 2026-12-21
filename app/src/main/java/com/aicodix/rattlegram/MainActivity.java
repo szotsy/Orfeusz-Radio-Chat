@@ -2323,6 +2323,7 @@ public class MainActivity extends AppCompatActivity {
 		if (incomingImages.get(key) != transfer) return;
 		if (transfer.retryCount >= 5) {
 			incomingImages.remove(key);
+			updateIncomingImageComposerLock();
 			markIncomingImageFailed(sender, imageId, transfer.receivedCount(), transfer.chunks.length);
 			return;
 		}
