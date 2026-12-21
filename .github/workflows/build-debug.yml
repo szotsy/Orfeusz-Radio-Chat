@@ -65,6 +65,28 @@ jobs:
             --output app/src/main/assets/1xgaterv3_r_restore_fp32.onnx
           test "$(stat -c%s app/src/main/assets/1xgaterv3_r_restore_fp32.onnx)" -gt 80000000
 
+      - name: Inspect GaterV3 ONNX tensor contract
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet onnx==1.17.0
+          curl --fail --location --retry 3 \
+            "https://github.com/Phhofm/models/releases/download/1xgaterv3_r_restore/1xgaterv3_r_restore.yml" \
+            --output /tmp/1xgaterv3_r_restore.yml
+          echo "----- UPSTREAM MODEL CONFIG -----"
+          cat /tmp/1xgaterv3_r_restore.yml
+          echo "----- ONNX INPUT / OUTPUT METADATA -----"
+          python - <<'PY'
+          import onnx
+          path = "app/src/main/assets/1xgaterv3_r_restore_fp32.onnx"
+          model = onnx.load(path, load_external_data=False)
+          def dims(value):
+              tensor = value.type.tensor_type
+              return [d.dim_value if d.dim_value else (d.dim_param or "?") for d in tensor.shape.dim]
+          for label, values in (("INPUT", model.graph.input), ("OUTPUT", model.graph.output)):
+              for value in values:
+                  print(label, value.name, "elem_type=", value.type.tensor_type.elem_type, "shape=", dims(value))
+          PY
+
       - name: Build debug APK
         run: |
           chmod +x ./gradlew
