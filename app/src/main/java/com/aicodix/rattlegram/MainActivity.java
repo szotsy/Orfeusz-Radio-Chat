@@ -1415,11 +1415,33 @@ public class MainActivity extends AppCompatActivity {
 				out.write(new byte[]{'O','R','C','H'}); out.writeInt(1); out.write(archiveCallSignHash(owner)); out.write(salt); out.write(nonce); out.writeInt(encrypted.length); out.write(encrypted);
 			}
 			ContentResolver resolver = getContentResolver();
+			Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+			String archiveName = archiveNameForCallSign(owner);
+			String temporaryName = archiveName + ".tmp";
+			Uri temporary = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", temporaryName);
+			if (temporary == null) throw new IllegalStateException("Temporary archive create failed");
+			try (OutputStream out = resolver.openOutputStream(temporary, "w")) {
+				if (out == null) throw new IllegalStateException("Archive stream failed");
+				out.write(fileBytes.toByteArray());
+				out.flush();
+			}
 			Uri existing = findArchiveFile(tree);
-			if (existing != null) DocumentsContract.deleteDocument(resolver, existing);
-			Uri created = DocumentsContract.createDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)), "application/octet-stream", archiveNameForCallSign(owner));
-			if (created == null) throw new IllegalStateException("Archive create failed");
-			try (OutputStream out = resolver.openOutputStream(created, "w")) { if (out == null) throw new IllegalStateException("Archive stream failed"); out.write(fileBytes.toByteArray()); out.flush(); }
+			Uri backup = null;
+			if (existing != null) {
+				backup = DocumentsContract.renameDocument(resolver, existing, archiveName + ".bak");
+				if (backup == null) throw new IllegalStateException("Existing archive could not be protected");
+			}
+			try {
+				Uri published = DocumentsContract.renameDocument(resolver, temporary, archiveName);
+				if (published == null) throw new IllegalStateException("Completed archive could not be published");
+				if (backup != null) DocumentsContract.deleteDocument(resolver, backup);
+			} catch (Exception publishError) {
+				if (backup != null) {
+					try { DocumentsContract.renameDocument(resolver, backup, archiveName); }
+					catch (Exception rollbackError) { publishError.addSuppressed(rollbackError); }
+				}
+				throw publishError;
+			}
 		} catch (Exception e) { android.util.Log.e("OrfeuszArchive", "Archive save failed", e); }
 	}
 	private void tryRestoreArchive() {
@@ -1448,23 +1470,29 @@ public class MainActivity extends AppCompatActivity {
 				Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
 				cipher.init(Cipher.DECRYPT_MODE, archiveKey(owner,salt), new GCMParameterSpec(128,nonce)); cipher.updateAAD(hash);
 				byte[] plain=cipher.doFinal(encrypted);
-				SharedPreferences.Editor edit=conversationPrefs().edit();
+				SharedPreferences current = conversationPrefs();
+				SharedPreferences.Editor edit=current.edit();
 				try(DataInputStream data=new DataInputStream(new ByteArrayInputStream(plain))) {
 					int count=data.readInt(); if(count<0||count>10000) return;
 					for(int i=0;i<count;i++) {
 						String key=data.readUTF(); int type=data.readByte();
 						switch(type) {
-							case 1: edit.putString(key,data.readUTF()); break;
-							case 2: edit.putInt(key,data.readInt()); break;
-							case 3: edit.putBoolean(key,data.readBoolean()); break;
-							case 4: edit.putLong(key,data.readLong()); break;
-							case 5: edit.putFloat(key,data.readFloat()); break;
-							case 6: int size=data.readInt(); if(size<0||size>10000)return; Set<String> set=new LinkedHashSet<>(); for(int j=0;j<size;j++)set.add(data.readUTF()); edit.putStringSet(key,set); break;
+							case 1: { String value=data.readUTF(); if(!current.contains(key)) edit.putString(key,value); break; }
+							case 2: { int value=data.readInt(); if(!current.contains(key)) edit.putInt(key,value); break; }
+							case 3: { boolean value=data.readBoolean(); if(!current.contains(key)) edit.putBoolean(key,value); break; }
+							case 4: { long value=data.readLong(); if(!current.contains(key)) edit.putLong(key,value); break; }
+							case 5: { float value=data.readFloat(); if(!current.contains(key)) edit.putFloat(key,value); break; }
+							case 6: {
+								int size=data.readInt(); if(size<0||size>10000)return;
+								Set<String> set=new LinkedHashSet<>(); for(int j=0;j<size;j++)set.add(data.readUTF());
+								if(!current.contains(key)) edit.putStringSet(key,set);
+								break;
+							}
 							default: break;
 						}
 					}
 				}
-				edit.putString(ARCHIVE_URI_KEY, tree.toString()).apply();
+				edit.putString(ARCHIVE_URI_KEY, tree.toString()).commit();
 				SharedPreferences restored = conversationPrefs();
 				messages.clear();
 				for (int i = 0; i < 100; i++) { String item = restored.getString("m" + i, null); if (item != null) messages.add(item); }
@@ -1499,11 +1527,11 @@ public class MainActivity extends AppCompatActivity {
 		edit.putInt("vibrationDuration", vibrationDuration);
 		edit.putInt("vibrationPause", vibrationPause);
 		edit.putInt("vibrationRepeats", vibrationRepeats);
-		conversation.edit().putString("draftText", draftText).apply();
+		conversation.edit().putString("draftText", draftText).commit();
 		SharedPreferences.Editor conversationEdit = conversation.edit();
 		for (String key : conversation.getAll().keySet()) if (key.matches("m[0-9]+")) conversationEdit.remove(key);
 		for (int i = 0; i < messages.getCount(); ++i) conversationEdit.putString("m" + i, messages.getItem(i));
-		conversationEdit.apply();
+		conversationEdit.commit();
 		edit.apply();
 	}
 
@@ -1894,7 +1922,7 @@ public class MainActivity extends AppCompatActivity {
 		if (key.isEmpty() || key.equalsIgnoreCase(callSign)) return;
 		if (partners.add(key)) {
 			getSenderColor(key);
-			conversationPrefs().edit().putStringSet("or_partners", new LinkedHashSet<>(partners)).apply();
+			conversationPrefs().edit().putStringSet("or_partners", new LinkedHashSet<>(partners)).commit();
 			scheduleConversationArchiveSave();
 		}
 	}
@@ -1954,7 +1982,7 @@ public class MainActivity extends AppCompatActivity {
 		return items;
 	}
 	private void savePrivateMessages(String partner, List<String> items) {
-		conversationPrefs().edit().putString(privateStoreKey(partner), android.text.TextUtils.join("\n", items)).apply();
+		conversationPrefs().edit().putString(privateStoreKey(partner), android.text.TextUtils.join("\n", items)).commit();
 		scheduleConversationArchiveSave();
 	}
 	private String encodePrivateItem(String direction, String id, String body, String state) {
