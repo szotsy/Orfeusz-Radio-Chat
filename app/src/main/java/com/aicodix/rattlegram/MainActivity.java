@@ -2093,21 +2093,7 @@ public class MainActivity extends AppCompatActivity {
 			Bitmap src = decodeSelectedImage(uri);
 			byte[] jpeg;
 			try {
-				if (privateImageMonochrome) {
-					int width = src.getWidth(), height = src.getHeight();
-					int[] pixels = new int[width * height];
-					src.getPixels(pixels, 0, width, 0, 0, width, height);
-					for (int p = 0; p < pixels.length; p++) {
-						int color = pixels[p];
-						int gray = (int)(0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color));
-						pixels[p] = Color.argb(Color.alpha(color), gray, gray, gray);
-					}
-					Bitmap mono = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-					mono.setPixels(pixels, 0, width, 0, 0, width, height);
-					try { jpeg = compressRadioImage(mono); } finally { mono.recycle(); }
-				} else {
-					jpeg = compressRadioImage(src);
-				}
+				jpeg = compressRadioImage(src, privateImageMonochrome);
 			} finally { src.recycle(); }
 			String id=UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase(Locale.ROOT);
 			String encoded=android.util.Base64.encodeToString(jpeg,android.util.Base64.NO_WRAP);
@@ -2189,7 +2175,7 @@ public class MainActivity extends AppCompatActivity {
 			if(count==4){
 				// Once all image tiles have arrived, remove the temporary incomplete-image notice.
 				for(int n=saved.size()-1;n>=0;n--){
-					String[] notice=saved.get(n).split("\\\\|",4);
+					String[] notice=saved.get(n).split("\\|",4);
 					if(notice.length>=3&&notice[0].equals("S")&&decodePrivateBody(saved.get(n)).equals("A kép hiányosan érkezett meg. A hiányzó képcsomagok újraküldése folyamatban."))saved.remove(n);
 				}
 			}
@@ -2197,12 +2183,23 @@ public class MainActivity extends AppCompatActivity {
 			if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat(true, false);return;}
 	}
 
-	private byte[] compressRadioImage(Bitmap source) throws Exception {
+	private byte[] compressRadioImage(Bitmap source, boolean monochrome) throws Exception {
 		int width = source.getWidth(), height = source.getHeight();
 		float scale = Math.min(1f, Math.min(480f / width, 480f / height));
 		width = Math.max(1, Math.round(width * scale)); height = Math.max(1, Math.round(height * scale));
 		Bitmap scaled = Bitmap.createScaledBitmap(source, width, height, true);
 		try {
+			// Convert only the resized bitmap to grayscale to avoid allocating a full-resolution pixel buffer.
+			if (monochrome) {
+				int[] pixels = new int[width * height];
+				scaled.getPixels(pixels, 0, width, 0, 0, width, height);
+				for (int p = 0; p < pixels.length; p++) {
+					int color = pixels[p];
+					int gray = (int)(0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color));
+					pixels[p] = Color.rgb(gray, gray, gray);
+				}
+				scaled.setPixels(pixels, 0, width, 0, 0, width, height);
+			}
 			// The radio protocol allows at most 48 chunks; keep each radio frame unchanged.
 			// Keep reducing dimensions until the JPEG is guaranteed to fit, including
 			// very narrow portrait photos; do not stop at an arbitrary width threshold.
