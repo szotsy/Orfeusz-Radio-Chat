@@ -175,6 +175,7 @@ public class MainActivity extends AppCompatActivity {
 	private int imagePickerAnchorPosition = -1;
 	private int imagePickerAnchorTop;
 	private static final String RASTER_PREFIX = "ORRASTER2|";
+	private static final String AI_IMAGE_MARKER = "[[ORAI:";
 	private final Map<String, RasterTileTransfer> incomingRasterTiles = new HashMap<>();
 	private static class RasterTileTransfer {
 		final int width,height,tile,total; final String crc; final String[] fragments; Runnable timeout;
@@ -240,6 +241,15 @@ public class MainActivity extends AppCompatActivity {
 				if (qualityEnd > qualityStart) {
 					messageQuality = item.substring(qualityStart + QUALITY_MARKER.length(), qualityEnd);
 					item = item.substring(0, qualityStart) + item.substring(qualityEnd + 2);
+				}
+			}
+			String aiImageId = null;
+			int aiMarkerStart = item.indexOf(AI_IMAGE_MARKER);
+			if (aiMarkerStart >= 0) {
+				int aiMarkerEnd = item.indexOf("]]", aiMarkerStart);
+				if (aiMarkerEnd > aiMarkerStart) {
+					aiImageId = item.substring(aiMarkerStart + AI_IMAGE_MARKER.length(), aiMarkerEnd);
+					item = item.substring(0, aiMarkerStart) + item.substring(aiMarkerEnd + 2);
 				}
 			}
 			TextView resendHint = row.findViewById(R.id.message_resend_hint);
@@ -375,6 +385,10 @@ public class MainActivity extends AppCompatActivity {
 					} catch (NumberFormatException ignored) { }
 				} else imageStatusText = imageFailed ? "Kép fogadása sikertelen" : "Kép érkezik…";
 			}
+			String aiImageState = (!outgoing && aiImageId != null) ? getAiImageState(sender, aiImageId) : "";
+			if ("processing".equals(aiImageState)) imageStatusText = "AI-képjavítás folyamatban…";
+			else if ("done".equals(aiImageState)) imageStatusText = "✓ AI-képjavítás kész";
+			else if ("failed".equals(aiImageState)) imageStatusText = "AI-képjavítás nem sikerült · eredeti kép";
 			TextView imageStatus = row.findViewById(R.id.message_image_status);
 			ProgressBar imageProgress = row.findViewById(R.id.message_image_progress);
 			if (imageStatus != null) {
@@ -383,9 +397,12 @@ public class MainActivity extends AppCompatActivity {
 				imageStatus.setVisibility(imageStatusText == null ? View.GONE : View.VISIBLE);
 			}
 			if (imageProgress != null) {
+				imageProgress.setIndeterminate("processing".equals(aiImageState));
 				imageProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(
 						getColor(outgoing ? android.R.color.black : R.color.or_green)));
-				if (!imageFailed && imageProgressValue >= 0 && imageProgressValue < 100) {
+				if ("processing".equals(aiImageState)) {
+					imageProgress.setVisibility(View.VISIBLE);
+				} else if (!imageFailed && imageProgressValue >= 0 && imageProgressValue < 100) {
 					imageProgress.setMax(100);
 					imageProgress.setProgress(imageProgressValue);
 					imageProgress.setVisibility(View.VISIBLE);
@@ -393,12 +410,16 @@ public class MainActivity extends AppCompatActivity {
 			}
 			if (messageImage != null) {
 				if (imageMessage) { try {
-					Bitmap bmp;
-					if(rasterMessage){
+					Bitmap bmp = null;
+					if ("done".equals(aiImageState) && aiImageId != null) {
+						File enhancedFile = getAiImageFile(sender, aiImageId);
+						if (enhancedFile != null && enhancedFile.isFile()) bmp = BitmapFactory.decodeFile(enhancedFile.getAbsolutePath());
+					}
+					if (bmp == null && rasterMessage){
 						String[] rp=body.split("\\|",7);if(rp.length!=7)throw new IllegalArgumentException("Bad raster");
 						bmp=Bitmap.createBitmap(320,320,Bitmap.Config.RGB_565);Canvas canvas=new Canvas(bmp);canvas.drawColor(Color.rgb(105,105,105));Paint pp=new Paint(Paint.FILTER_BITMAP_FLAG);
 						for(int ti=0;ti<4;ti++)if(!rp[ti+3].equals("-")){byte[] tb=android.util.Base64.decode(rp[ti+3],android.util.Base64.DEFAULT);Bitmap part=BitmapFactory.decodeByteArray(tb,0,tb.length);if(part!=null){canvas.drawBitmap(part,null,new android.graphics.Rect((ti%2)*160,(ti/2)*160,(ti%2+1)*160,(ti/2+1)*160),pp);part.recycle();}}
-					}else{byte[] bytes=android.util.Base64.decode(imagePayload.substring(PRIVATE_IMAGE_PREFIX.length()),android.util.Base64.DEFAULT);bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bmp==null)throw new IllegalArgumentException("Invalid image");}
+					}else if (bmp == null){byte[] bytes=android.util.Base64.decode(imagePayload.substring(PRIVATE_IMAGE_PREFIX.length()),android.util.Base64.DEFAULT);bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bmp==null)throw new IllegalArgumentException("Invalid image");}
 					messageImage.setImageBitmap(bmp);
                     final Bitmap imageToSave = bmp;
                     messageImage.setOnLongClickListener(v -> { saveImageToGallery(imageToSave); return true; });
@@ -2203,7 +2224,9 @@ public class MainActivity extends AppCompatActivity {
 				}
 			}
 			savePrivateMessages(sender,saved);
-			if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat(true, false);return;}
+			if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat(true, false);
+			if(count==4) startAiImageEnhancement(sender,id);
+			return;}
 	}
 
 	private byte[] compressRadioImage(Bitmap source, boolean monochrome) throws Exception {
@@ -2359,6 +2382,98 @@ public class MainActivity extends AppCompatActivity {
 		}
 	}
 
+
+	private SharedPreferences aiImagePrefs() { return getSharedPreferences("or_ai_image_status", Context.MODE_PRIVATE); }
+
+	private String aiImageKey(String sender, String imageId) {
+		try {
+			byte[] digest = MessageDigest.getInstance("SHA-256").digest((sender.toUpperCase(Locale.ROOT) + "|" + imageId.toUpperCase(Locale.ROOT)).getBytes(StandardCharsets.UTF_8));
+			StringBuilder out = new StringBuilder();
+			for (byte b : digest) out.append(String.format(Locale.US, "%02x", b & 0xff));
+			return out.toString();
+		} catch (Exception e) { throw new IllegalStateException(e); }
+	}
+
+	private String getAiImageState(String sender, String imageId) {
+		return aiImagePrefs().getString("state_" + aiImageKey(sender, imageId), "");
+	}
+
+	private File getAiImageFile(String sender, String imageId) {
+		String path = aiImagePrefs().getString("file_" + aiImageKey(sender, imageId), "");
+		return path.isEmpty() ? null : new File(path);
+	}
+
+	private Bitmap buildRasterBitmap(String body) throws Exception {
+		String[] rp = body.split("\\|", 7);
+		if (rp.length != 7 || !RASTER_PREFIX.equals(rp[0] + "|")) throw new IllegalArgumentException("Invalid raster image");
+		Bitmap bitmap = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888);
+		Canvas canvas = new Canvas(bitmap);
+		canvas.drawColor(Color.rgb(105, 105, 105));
+		Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+		for (int tile = 0; tile < 4; tile++) {
+			if (rp[tile + 3].equals("-")) throw new IllegalArgumentException("Raster image is incomplete");
+			byte[] bytes = android.util.Base64.decode(rp[tile + 3], android.util.Base64.DEFAULT);
+			Bitmap part = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+			if (part == null) throw new IllegalArgumentException("Invalid raster tile");
+			try { canvas.drawBitmap(part, null, new android.graphics.Rect((tile % 2) * 160, (tile / 2) * 160, (tile % 2 + 1) * 160, (tile / 2 + 1) * 160), paint); }
+			finally { part.recycle(); }
+		}
+		return bitmap;
+	}
+
+	private void startAiImageEnhancement(String sender, String imageId) {
+		if (sender == null || imageId == null || imageId.isEmpty()) return;
+		final String key = aiImageKey(sender, imageId);
+		SharedPreferences prefs = aiImagePrefs();
+		String state = prefs.getString("state_" + key, "");
+		String existingPath = prefs.getString("file_" + key, "");
+		if ("done".equals(state) && !existingPath.isEmpty() && new File(existingPath).isFile()) return;
+		if ("processing".equals(state)) return;
+		prefs.edit().putString("state_" + key, "processing").remove("error_" + key).apply();
+		if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat(true, false);
+		aiImageExecutor.execute(() -> {
+			Bitmap original = null;
+			Bitmap enhanced = null;
+			try {
+				String body = null;
+				for (String item : loadPrivateMessages(sender)) {
+					String[] fields = item.split("\\|", 4);
+					if (fields.length > 2 && fields[1].equalsIgnoreCase(imageId)) { body = decodePrivateBody(item); break; }
+				}
+				if (body == null) throw new IllegalStateException("Received image not found");
+				if (body.startsWith(RASTER_PREFIX)) original = buildRasterBitmap(body);
+				else if (body.startsWith(PRIVATE_IMAGE_PREFIX)) {
+					byte[] bytes = android.util.Base64.decode(body.substring(PRIVATE_IMAGE_PREFIX.length()), android.util.Base64.DEFAULT);
+					original = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+				}
+				if (original == null) throw new IllegalStateException("Image decode failed");
+				enhanced = GaterV3ImageEnhancer.get(getApplicationContext()).enhance(original);
+				File directory = new File(getFilesDir(), "ai_images");
+				if (!directory.exists() && !directory.mkdirs()) throw new IllegalStateException("Cannot create AI image directory");
+				File output = new File(directory, key + ".jpg");
+				File temporary = new File(directory, key + ".tmp");
+				try (OutputStream stream = new java.io.FileOutputStream(temporary)) {
+					if (!enhanced.compress(Bitmap.CompressFormat.JPEG, 94, stream)) throw new IllegalStateException("Enhanced image encoding failed");
+					stream.flush();
+				}
+				if (!temporary.renameTo(output)) { temporary.delete(); throw new IllegalStateException("Enhanced image save failed"); }
+				aiImagePrefs().edit().putString("file_" + key, output.getAbsolutePath()).putString("state_" + key, "done").apply();
+				handler.post(() -> { if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat(true, false); });
+			} catch (OutOfMemoryError oom) {
+				android.util.Log.e("OrfeuszAI", "GaterV3 ran out of memory", oom);
+				aiImagePrefs().edit().putString("state_" + key, "failed").putString("error_" + key, "out_of_memory").apply();
+				handler.post(() -> { if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat(true, false); });
+			} catch (Exception error) {
+				android.util.Log.e("OrfeuszAI", "GaterV3 enhancement failed", error);
+				aiImagePrefs().edit().putString("state_" + key, "failed").putString("error_" + key, error.getClass().getSimpleName()).apply();
+				handler.post(() -> { if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat(true, false); });
+			} finally {
+				if (enhanced != null && !enhanced.isRecycled()) enhanced.recycle();
+				if (original != null && !original.isRecycled()) original.recycle();
+			}
+		});
+	}
+
 	private void receivePrivateImageChunk(String sender, String wire) {
 		String[] fields = wire.split("\\|", 6);
 		if (fields.length != 6 || !fields[1].matches("[A-Fa-f0-9]{8}") || !fields[2].matches("\\d{2}")
@@ -2411,6 +2526,7 @@ public class MainActivity extends AppCompatActivity {
 			incomingImages.remove(key);
 			updateIncomingImageComposerLock();
 			if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat(true, false);
+			startAiImageEnhancement(sender, fields[1]);
 			handler.postDelayed(() -> transmitRawPayload("ORIMGACK1|" + fields[1]), 1800L);
 		} catch (Exception error) {
 			ImageTransfer failedTransfer = incomingImages.remove(key);
@@ -3134,9 +3250,12 @@ public class MainActivity extends AppCompatActivity {
 			if (parts.length >= 7) quality = parts[6];
 			String messageInfo = parts[0].equals("S") ? "Figyelmeztetés"
 					: (parts[0].equals("O") ? getString(R.string.transmitted) : getString(R.string.received));
-			String entry = getString(R.string.title_message, sentTime, sender, messageInfo, decodePrivateBody(item));
+			String messageBody = decodePrivateBody(item);
+			String entry = getString(R.string.title_message, sentTime, sender, messageInfo, messageBody);
+			String aiMarker = (messageBody.startsWith(PRIVATE_IMAGE_PREFIX) || messageBody.startsWith(RASTER_PREFIX))
+					? AI_IMAGE_MARKER + parts[1] + "]]" : "";
 			privateDisplayMessages.add((parts[0].equals("O") ? OUTGOING_MARKER + (parts.length >= 4 && parts[3].equals("delivered") ? DELIVERED_MARKER : "") : "")
-					+ qualityPrefix(quality) + entry);
+					+ qualityPrefix(quality) + aiMarker + entry);
 		}
 		if (privateMessageAdapter != null) privateMessageAdapter.notifyDataSetChanged();
 		if (followLatest || keepAtBottom) {
