@@ -162,6 +162,8 @@ public class MainActivity extends AppCompatActivity {
 	private final Map<String, List<String>> outgoingImagePackets = new HashMap<>();
 	private boolean imageSending;
 	private boolean imagePacketInFlight;
+	private boolean imageRetrySending;
+	private String imageRetryPartner;
 	private int imageTransmitSentCount;
 	private int imageTransmitTotal;
 	private String imageTransmitId;
@@ -377,9 +379,12 @@ public class MainActivity extends AppCompatActivity {
 			ProgressBar imageProgress = row.findViewById(R.id.message_image_progress);
 			if (imageStatus != null) {
 				imageStatus.setText(imageStatusText == null ? "" : imageStatusText);
+				imageStatus.setTextColor(getColor(outgoing ? android.R.color.black : R.color.or_green));
 				imageStatus.setVisibility(imageStatusText == null ? View.GONE : View.VISIBLE);
 			}
 			if (imageProgress != null) {
+				imageProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(
+						getColor(outgoing ? android.R.color.black : R.color.or_green)));
 				if (!imageFailed && imageProgressValue >= 0 && imageProgressValue < 100) {
 					imageProgress.setMax(100);
 					imageProgress.setProgress(imageProgressValue);
@@ -2258,7 +2263,11 @@ public class MainActivity extends AppCompatActivity {
 			updateOutgoingImageProgress(false);
 		}
 		if (imageTransmitQueue.isEmpty()) {
-			updateOutgoingImageProgress(true);
+			if (imageRetrySending) {
+				finishMissingImageRetry();
+			} else {
+				updateOutgoingImageProgress(true);
+			}
 			imageSending = false;
 			imageTransmitId = null;
 			imageTransmitPartner = null;
@@ -2331,7 +2340,7 @@ public class MainActivity extends AppCompatActivity {
 		// "*" means every fragment arrived but the assembled JPEG failed CRC/validation.
 		transmitRawPayload("ORIMGNACK1|" + imageId + "|" + (missing.length() == 0 ? "*" : missing.toString()));
 		transfer.timeout = () -> scheduleIncomingImageRetry(key, sender, imageId, transfer);
-		handler.postDelayed(transfer.timeout, 20000L);
+		handler.postDelayed(transfer.timeout, 5000L);
 	}
 
 	private void receivePrivateImageChunk(String sender, String wire) {
@@ -2627,17 +2636,16 @@ public class MainActivity extends AppCompatActivity {
 			}
 		}
 		if (retry.isEmpty()) return;
-		// Store the human-readable notice in this private conversation. Do not call
-		// addLine(): it appends to the group-chat adapter and can corrupt private scroll.
-		if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) {
-			List<String> saved = loadPrivateMessages(sender);
-			saved.add(encodePrivateItemWithTimestamp("S",
-					UUID.randomUUID().toString().replace("-", "").substring(0, 8),
+		// Persist the retry notice in the sender's private conversation until replay finishes.
+		imageRetrySending = true;
+		imageRetryPartner = sender;
+		List<String> saved = loadPrivateMessages(sender);
+		saved.add(encodePrivateItemWithTimestamp("S",
+				UUID.randomUUID().toString().replace("-", "").substring(0, 8),
 					"A kép hiányosan érkezett meg. A hiányzó képcsomagok újraküldése folyamatban.",
-					"received", null));
-			savePrivateMessages(sender, saved);
-			refreshPrivateChat();
-		}
+				"received", null));
+		savePrivateMessages(sender, saved);
+		if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
 		if (imageSending) {
 			imageTransmitQueue.addAll(retry);
 			return;
@@ -2647,6 +2655,24 @@ public class MainActivity extends AppCompatActivity {
 		stopListening();
 		continueImageTransmission();
 	}
+	private void finishMissingImageRetry() {
+		if (!imageRetrySending || imageRetryPartner == null) return;
+		String partner = imageRetryPartner;
+		List<String> saved = loadPrivateMessages(partner);
+		for (int i = saved.size() - 1; i >= 0; i--) {
+			String item = saved.get(i);
+			if (!item.startsWith("S|")) continue;
+			if (decodePrivateBody(item).equals("A kép hiányosan érkezett meg. A hiányzó képcsomagok újraküldése folyamatban.")) saved.remove(i);
+		}
+		saved.add(encodePrivateItemWithTimestamp("S",
+				UUID.randomUUID().toString().replace("-", "").substring(0, 8),
+				"Hiányzó képcsomagok sikeresen újraküldve.", "sent", null));
+		savePrivateMessages(partner, saved);
+		imageRetrySending = false;
+		imageRetryPartner = null;
+		if (activePrivatePartner != null && partner.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat(true, false);
+	}
+
 	private void handlePrivateImageAck(String sender, String wire) {
 		String[] parts = wire.split("\\|", 2);
 		if (parts.length != 2 || !parts[1].matches("[A-Fa-f0-9]{8}")) return;
