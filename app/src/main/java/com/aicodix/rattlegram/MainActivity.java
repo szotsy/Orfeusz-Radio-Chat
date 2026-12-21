@@ -1395,7 +1395,12 @@ public class MainActivity extends AppCompatActivity {
 				out.writeInt(all.size());
 				for (Map.Entry<String,?> entry : all.entrySet()) {
 					Object value = entry.getValue(); out.writeUTF(entry.getKey());
-					if (value instanceof String) { out.writeByte(1); out.writeUTF((String)value); }
+					if (value instanceof String) {
+						out.writeByte(1);
+						byte[] text = ((String)value).getBytes(StandardCharsets.UTF_8);
+						out.writeInt(text.length);
+						out.write(text);
+					}
 					else if (value instanceof Integer) { out.writeByte(2); out.writeInt((Integer)value); }
 					else if (value instanceof Boolean) { out.writeByte(3); out.writeBoolean((Boolean)value); }
 					else if (value instanceof Long) { out.writeByte(4); out.writeLong((Long)value); }
@@ -1412,7 +1417,7 @@ public class MainActivity extends AppCompatActivity {
 			byte[] encrypted = cipher.doFinal(plainBytes.toByteArray());
 			ByteArrayOutputStream fileBytes = new ByteArrayOutputStream();
 			try (DataOutputStream out = new DataOutputStream(fileBytes)) {
-				out.write(new byte[]{'O','R','C','H'}); out.writeInt(1); out.write(archiveCallSignHash(owner)); out.write(salt); out.write(nonce); out.writeInt(encrypted.length); out.write(encrypted);
+				out.write(new byte[]{'O','R','C','H'}); out.writeInt(2); out.write(archiveCallSignHash(owner)); out.write(salt); out.write(nonce); out.writeInt(encrypted.length); out.write(encrypted);
 			}
 			ContentResolver resolver = getContentResolver();
 			Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
@@ -1460,7 +1465,8 @@ public class MainActivity extends AppCompatActivity {
 			}
 			try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
 				byte[] magic=new byte[4]; in.readFully(magic);
-				if (magic[0]!='O'||magic[1]!='R'||magic[2]!='C'||magic[3]!='H'||in.readInt()!=1) return;
+				int archiveVersion = in.readInt();
+				if (magic[0]!='O'||magic[1]!='R'||magic[2]!='C'||magic[3]!='H'||(archiveVersion!=1 && archiveVersion!=2)) return;
 				byte[] hash=new byte[32]; in.readFully(hash);
 				if (!MessageDigest.isEqual(hash, archiveCallSignHash(owner))) {
 					new AlertDialog.Builder(this, R.style.Theme_AlertDialog).setTitle("Másik hívójel").setMessage("A mentés másik hívójelhez tartozik, ezért nem állítható vissza.").setPositiveButton("Rendben", null).show(); return;
@@ -1477,7 +1483,19 @@ public class MainActivity extends AppCompatActivity {
 					for(int i=0;i<count;i++) {
 						String key=data.readUTF(); int type=data.readByte();
 						switch(type) {
-							case 1: { String value=data.readUTF(); if(!current.contains(key)) edit.putString(key,value); break; }
+							case 1: {
+								String value;
+								if (archiveVersion == 1) value = data.readUTF();
+								else {
+									int textLength = data.readInt();
+									if (textLength < 0 || textLength > 64 * 1024 * 1024) return;
+									byte[] text = new byte[textLength];
+									data.readFully(text);
+									value = new String(text, StandardCharsets.UTF_8);
+								}
+								if(!current.contains(key)) edit.putString(key,value);
+								break;
+							}
 							case 2: { int value=data.readInt(); if(!current.contains(key)) edit.putInt(key,value); break; }
 							case 3: { boolean value=data.readBoolean(); if(!current.contains(key)) edit.putBoolean(key,value); break; }
 							case 4: { long value=data.readLong(); if(!current.contains(key)) edit.putLong(key,value); break; }
