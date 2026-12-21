@@ -129,11 +129,6 @@ A készülék tartós tárhelyére kizárólag a dekódolt szöveges üzenetek k
 \nA közvetlen Android-függőségek között szerepelnek. Licenc: https://www.apache.org/licenses/LICENSE-2.0
 \n\nA harmadik féltől származó összetevők részletes felsorolása és licencadatai: https://github.com/szotsy/Orfeusz-Radio-Chat/blob/rebuild-from-v1.0.6/THIRD_PARTY_NOTICES.md
 \n\nA teljes licenc- és forráskód-nyilatkozat a GitHub-tárolóban található.</string>
-\n\nRádiós szöveges üzenetküldő alkalmazás. Rövid szöveges üzeneteket és pingeket továbbít hangfrekvenciás modem segítségével.
-\n\nAz alkalmazás a Rattlegram nyílt forráskódú projektjére épül. Az eredeti modem- és jelfeldolgozó komponensek:
-\n\nOFDM modem: https://github.com/aicodix/modem
-\nPolar dekódolás: https://github.com/aicodix/code
-\nDigitális jelfeldolgozás: https://github.com/aicodix/dsp</string>
     <string name="map_title">Térkép</string>
     <string name="map_radar_title">TÉRKÉP • RADAR</string>
     <string name="organic_maps_export">Pontok exportálása az Organic Mapsbe</string>
