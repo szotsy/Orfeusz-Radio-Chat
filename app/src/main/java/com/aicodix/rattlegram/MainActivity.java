@@ -424,9 +424,35 @@ public class MainActivity extends AppCompatActivity {
 					messageImage.setImageBitmap(bmp);
                     final Bitmap imageToSave = bmp;
                     messageImage.setOnLongClickListener(v -> { saveImageToGallery(imageToSave); return true; });
-                    messageImage.setContentDescription("Kép. Hosszan nyomva mentés a galériába.");
-                    android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();int sw=metrics.widthPixels;float scale=Math.min(3f,Math.min((float)Math.min((int)(320*metrics.density), (int)(sw*.70f)-(int)(28*metrics.density))/bmp.getWidth(),(float)(480*metrics.density)/bmp.getHeight()));
-					android.widget.LinearLayout.LayoutParams ip=new android.widget.LinearLayout.LayoutParams(Math.max(1,Math.round(bmp.getWidth()*scale)),Math.max(1,Math.round(bmp.getHeight()*scale)));ip.topMargin=(int)(4*metrics.density);messageImage.setLayoutParams(ip);messageImage.setVisibility(View.VISIBLE);
+                    messageImage.setOnClickListener(v -> {
+                        ImageView fullImage = new ImageView(MainActivity.this);
+                        fullImage.setImageBitmap(imageToSave);
+                        fullImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                        fullImage.setBackgroundColor(Color.BLACK);
+                        int pad = (int)(8 * getResources().getDisplayMetrics().density);
+                        fullImage.setPadding(pad, pad, pad, pad);
+                        AlertDialog dialog = new AlertDialog.Builder(MainActivity.this)
+                                .setView(fullImage)
+                                .setPositiveButton("Bezárás", null)
+                                .create();
+                        dialog.show();
+                        android.view.Window window = dialog.getWindow();
+                        if (window != null) {
+                            window.setBackgroundDrawableResource(android.R.color.black);
+                            window.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                                    android.view.WindowManager.LayoutParams.MATCH_PARENT);
+                        }
+                    });
+                    messageImage.setContentDescription("Kép. Koppintásra teljes képernyős megtekintés, hosszan nyomva mentés.");
+                    android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
+                    int availableWidth=(int)(metrics.widthPixels*.90f);
+                    int availableHeight=(int)(metrics.heightPixels*.58f);
+                    float scale=Math.min(4f,Math.min((float)availableWidth/bmp.getWidth(),(float)availableHeight/bmp.getHeight()));
+                    android.widget.LinearLayout.LayoutParams ip=new android.widget.LinearLayout.LayoutParams(
+                            Math.max(1,Math.round(bmp.getWidth()*scale)),Math.max(1,Math.round(bmp.getHeight()*scale)));
+                    ip.topMargin=(int)(4*metrics.density);
+                    messageImage.setLayoutParams(ip);
+                    messageImage.setVisibility(View.VISIBLE);
 				} catch(Exception ignored){imageDecodeFailed=true;messageImage.setVisibility(View.GONE);} }
 				else { messageImage.setOnLongClickListener(null); messageImage.setContentDescription(null); messageImage.setImageDrawable(null); messageImage.setVisibility(View.GONE); }
 			}
