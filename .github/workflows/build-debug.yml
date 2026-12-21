@@ -1,5 +1,5 @@
 name: Build Orfeusz debug APK
-# Rebuild after removing monochrome mode and locking text transmission during image reception.
+# Rebuild after locking text transmission during outgoing and incoming image transfers.
 
 on:
   push:
