@@ -12,6 +12,16 @@ Orfeusz Rattlegram (OR) is an independent Android application built on the audio
 
 ## Screenshots
 
+**Radio image transmission – example quality and app interface**
+
+Images can be sent directly over the radio. A picture takes approximately **one minute** to transfer under suitable reception conditions; actual time depends on the radio link. The app checks the image data packets and automatically retransmits only missing packets, rather than sending the entire image again.
+
+| Received image quality – examples | | 
+|---|---|
+| ![Example image quality 1](docs/Example1.jpg) | ![Example image quality 2](docs/Example2.jpg) |
+
+![Image sending interface](docs/Picsendscrshot.jpg)
+
 **Messages – organized conversation view**
 
 ![Organized incoming and outgoing messages](docs/Screenshot_20261208_094700_Orfeusz%20Rattlegram.jpg)
@@ -30,6 +40,7 @@ The original Rattlegram provides the audio-frequency modem transport. Orfeusz bu
 
 - **Background reception:** an Android foreground service keeps reception active while the app is not on screen. Android requires microphone permission and a persistent service notification; device power-management policies may affect operation.
 - **Message log:** received and transmitted messages, sender callsigns and timestamps are shown in a readable conversation-style interface.
+- **Radio image transmission:** send pictures directly over the radio. A transfer takes approximately one minute depending on reception conditions; only missing data packets are automatically retransmitted.
 - **Ping:** send a short radio test message and receive incoming ping notifications.
 - **GPS position transmission:** manually send the device's current coordinates as radio data.
 - **Incoming position handling:** received coordinates are saved per callsign and displayed on the radar.
@@ -48,6 +59,7 @@ The original Rattlegram provides the audio-frequency modem transport. Orfeusz bu
 |---|---|---|
 | Rattlegram audio modem | Yes | Yes, based on the original modem |
 | Radio text messaging | Yes | Yes |
+| Radio image transmission | No | Yes, with automatic retransmission of missing packets |
 | Ping | Yes | Yes |
 | Message log and conversation bubbles | Basic interface | Extended operator interface |
 | Background reception service | Not part of the original app | Yes |
