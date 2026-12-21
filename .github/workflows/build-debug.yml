@@ -4,10 +4,7 @@ name: Build Orfeusz debug APK
 on:
   push:
     branches:
-      - feature/offline-map-simplification
-      - feature/app-background-and-updater
-      - rebuild/original-rattlegram-core
-      - modem-improvements-1.0.4
+      - rebuild-from-v1.0.6
     paths:
       - "app/**"
       - "gradle/**"
@@ -59,14 +56,14 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
-      - name: Download pinned Real-ESRGAN model
+      - name: Download GaterV3 Restore FP32 ONNX model
         run: |
           set -euo pipefail
           mkdir -p app/src/main/assets
           curl --fail --location --retry 3 \
-            "https://huggingface.co/litert-community/real-esrgan-x4v3-litert/resolve/0a6fc35ba3e34e80b53f43089c1d2b612d33bea9/realesr_general_x4v3.tflite" \
-            --output app/src/main/assets/realesr_general_x4v3.tflite
-          test "$(stat -c%s app/src/main/assets/realesr_general_x4v3.tflite)" -gt 1000000
+            "https://github.com/Phhofm/models/releases/download/1xgaterv3_r_restore/1xgaterv3_r_restore_fp32_op17_onnxslim.onnx" \
+            --output app/src/main/assets/1xgaterv3_r_restore_fp32.onnx
+          test "$(stat -c%s app/src/main/assets/1xgaterv3_r_restore_fp32.onnx)" -gt 80000000
 
       - name: Build debug APK
         run: |
