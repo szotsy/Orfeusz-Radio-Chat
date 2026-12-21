@@ -2011,14 +2011,8 @@ public class MainActivity extends AppCompatActivity {
 			android.widget.Toast.makeText(this, R.string.image_private_only, android.widget.Toast.LENGTH_SHORT).show();
 			return;
 		}
-		new AlertDialog.Builder(this, R.style.Theme_AlertDialog)
-			.setTitle("Kép küldési módja")
-			.setItems(new String[]{"Színes – lassabb", "Fekete-fehér – gyorsabb"}, (dialog, which) -> {
-				privateImageMonochrome = which == 1;
-				openPrivateImagePicker();
-			})
-			.setNegativeButton("Mégse", null)
-			.show();
+		privateImageMonochrome = false;
+		openPrivateImagePicker();
 	}
 
 	private void openPrivateImagePicker() {
@@ -2213,10 +2207,9 @@ public class MainActivity extends AppCompatActivity {
 
 	private byte[] compressRadioImage(Bitmap source, boolean monochrome) throws Exception {
 		int width = source.getWidth(), height = source.getHeight();
-		// Fast monochrome mode deliberately targets about half the radio payload.
-		// At the fixed modem frame size this typically cuts the fragment count and airtime roughly in half.
-		final int maxDimension = monochrome ? 360 : 480;
-		final int maxBytes = monochrome ? 2200 : 4500;
+		// Preserve the original full-colour image quality and radio payload limit.
+		final int maxDimension = 480;
+		final int maxBytes = 4500;
 		float scale = Math.min(1f, Math.min((float)maxDimension / width, (float)maxDimension / height));
 		width = Math.max(1, Math.round(width * scale)); height = Math.max(1, Math.round(height * scale));
 		Bitmap resized = Bitmap.createScaledBitmap(source, width, height, true);
@@ -2347,6 +2340,22 @@ public class MainActivity extends AppCompatActivity {
 		handler.postDelayed(transfer.timeout, 8000L);
 	}
 
+	private boolean isIncomingImageTransferActive() {
+		return !incomingImages.isEmpty();
+	}
+
+	private void updateIncomingImageComposerLock() {
+		if (binding == null || binding.messageInput == null) return;
+		boolean locked = isIncomingImageTransferActive();
+		binding.messageInput.setEnabled(!locked);
+		binding.messageInput.setFocusable(!locked);
+		binding.messageInput.setFocusableInTouchMode(!locked);
+		if (locked) {
+			((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
+				.hideSoftInputFromWindow(binding.messageInput.getWindowToken(), 0);
+		}
+	}
+
 	private void receivePrivateImageChunk(String sender, String wire) {
 		String[] fields = wire.split("\\|", 6);
 		if (fields.length != 6 || !fields[1].matches("[A-Fa-f0-9]{8}") || !fields[2].matches("\\d{2}")
@@ -2359,6 +2368,7 @@ public class MainActivity extends AppCompatActivity {
 			if (transfer == null) {
 				if (incomingImages.size() >= 3) return;
 				transfer = new ImageTransfer(total, fields[4]); incomingImages.put(key, transfer);
+				updateIncomingImageComposerLock();
 				List<String> saved = loadPrivateMessages(sender);
 				boolean alreadyNotified = false;
 				for (String item : saved) { String[] old = item.split("\\|", 4); if (old.length > 1 && old[1].equalsIgnoreCase(fields[1])) { alreadyNotified = true; break; } }
@@ -2396,10 +2406,12 @@ public class MainActivity extends AppCompatActivity {
 			if (!replaced) saved.add(encodePrivateItem("I", fields[1], body, "received"));
 			savePrivateMessages(sender, saved);
 			incomingImages.remove(key);
+			updateIncomingImageComposerLock();
 			if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat(true, false);
 			handler.postDelayed(() -> transmitRawPayload("ORIMGACK1|" + fields[1]), 1800L);
 		} catch (Exception error) {
 			ImageTransfer failedTransfer = incomingImages.remove(key);
+			updateIncomingImageComposerLock();
 			if (failedTransfer != null) {
 				if (failedTransfer.timeout != null) handler.removeCallbacks(failedTransfer.timeout);
 				markIncomingImageFailed(sender, fields[1], failedTransfer.receivedCount(), failedTransfer.chunks.length);
@@ -3642,6 +3654,10 @@ public class MainActivity extends AppCompatActivity {
 		view.setTextColor(getColor(remainingAsciiCharacters == 0 ? android.R.color.holo_red_light : R.color.or_text_secondary));
 	}
 	private void sendCurrentMessage() {
+		if (isIncomingImageTransferActive()) {
+			android.widget.Toast.makeText(this, "Kép fogadása folyamatban. Üzenetküldés most nem lehetséges.", android.widget.Toast.LENGTH_SHORT).show();
+			return;
+		}
 		String text = binding.messageInput.getText().toString().trim();
 		if (text.isEmpty()) return;
 		if (activePrivatePartner != null) {
