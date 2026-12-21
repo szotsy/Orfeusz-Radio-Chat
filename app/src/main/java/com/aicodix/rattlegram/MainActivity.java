@@ -463,15 +463,26 @@ public class MainActivity extends AppCompatActivity {
                         closeParams.topMargin = (int)(6 * getResources().getDisplayMetrics().density);
                         previewLayout.addView(closeButton, closeParams);
 
-                        AlertDialog dialog = new AlertDialog.Builder(MainActivity.this, R.style.Theme_AlertDialog)
-                                .setView(previewLayout)
-                                .create();
+                        android.app.Dialog dialog = new android.app.Dialog(
+                                MainActivity.this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+                        dialog.setContentView(previewLayout);
                         saveButton.setOnClickListener(button -> saveImageToGallery(imageToSave));
                         closeButton.setOnClickListener(button -> dialog.dismiss());
-                        dialog.show();
                         android.view.Window window = dialog.getWindow();
                         if (window != null) {
                             window.setBackgroundDrawableResource(android.R.color.black);
+                            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                            window.getDecorView().setSystemUiVisibility(
+                                    View.SYSTEM_UI_FLAG_FULLSCREEN
+                                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+                        }
+                        dialog.show();
+                        if (window != null) {
                             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
                         }
                     });
