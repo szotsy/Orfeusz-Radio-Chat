@@ -198,4 +198,6 @@ The resulting text message from the COFDMTV decoder is the only data that gets s
     <string name="image_raster_partial">Partial image: %1$d of 4 image blocks received. Gray areas are missing.</string>
     <string name="base37_characters">(space, 0–9, A–Z)</string>
     <string name="bytes_remaining">%1$d bytes remaining</string>
+    <string name="image_save_to_gallery">Save to gallery</string>
+    <string name="image_preview_content_description">Image. Tap to view full screen.</string>
 </resources>
