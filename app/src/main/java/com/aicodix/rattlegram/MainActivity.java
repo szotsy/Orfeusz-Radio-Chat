@@ -1738,9 +1738,15 @@ public class MainActivity extends AppCompatActivity {
 		binding.callsignLayout.setError(null);
 		binding.pingButton.setOnClickListener(v -> {
 			if (activePrivatePartner != null) {
-				// A ping from a private conversation must be addressed to that partner,
-				// never broadcast to the shared channel.
-				sendPrivateMessage(activePrivatePartner, "ORCTRL1|PING|P");
+				// A private ping is a direct control frame, not a broadcast or chat text.
+				String partner = activePrivatePartner;
+				String id = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+				String pingWire = "ORMSG1|D|" + partner + "|" + id + "|ORCTRL1|PING|P";
+				List<String> pingSaved = loadPrivateMessages(partner);
+				pingSaved.add(encodePrivateItemWithTimestamp("S", id, "Privát ping elküldve: " + partner, "sent", null));
+				savePrivateMessages(partner, pingSaved);
+				refreshPrivateChat();
+				transmitRawPayload(pingWire);
 			} else {
 				transmitAvailability();
 			}
@@ -2777,6 +2783,24 @@ public class MainActivity extends AppCompatActivity {
 		if (parts.length != 5 || !parts[2].equalsIgnoreCase(callSign) || parts[3].isEmpty()) return;
 		if (parts[4].startsWith("ORIMG2|")) { receiveRasterTile(sender, parts[4]); return; }
 		if (parts[4].startsWith("ORIMG1|")) { receivePrivateImageChunk(sender, parts[4]); return; }
+		if ("ORCTRL1|PING|P".equals(parts[4])) {
+			handler.postDelayed(() -> {
+				transmitRawPayload("ORMSG1|A|" + parts[3]);
+				String responseId = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+				transmitRawPayload("ORMSG1|D|" + sender + "|" + responseId + "|ORCTRL1|PONG|P");
+			}, 1800L);
+			return;
+		}
+		if ("ORCTRL1|PONG|P".equals(parts[4])) {
+			handler.postDelayed(() -> transmitRawPayload("ORMSG1|A|" + parts[3]), 1800L);
+			List<String> pingSaved = loadPrivateMessages(sender);
+			pingSaved.add(encodePrivateItemWithTimestamp("S",
+					UUID.randomUUID().toString().replace("-", "").substring(0, 8),
+					"Privát ping válasz érkezett: " + sender, "received", null));
+			savePrivateMessages(sender, pingSaved);
+			if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
+			return;
+		}
 		if ("ORCTRL1|RESEND|P".equals(parts[4])) {
 			handler.postDelayed(() -> {
 				transmitRawPayload("ORMSG1|A|" + parts[3]);
