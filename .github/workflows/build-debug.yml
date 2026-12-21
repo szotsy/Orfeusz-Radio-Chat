@@ -1,5 +1,5 @@
 name: Build Orfeusz debug APK
-# Rebuild after fixing immutable bitmap crash in monochrome image sending.
+# Rebuild after restoring built-in microphone routing and monochrome bitmap fixes.
 
 on:
   push:
