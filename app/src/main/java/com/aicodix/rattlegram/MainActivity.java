@@ -403,7 +403,7 @@ public class MainActivity extends AppCompatActivity {
                     final Bitmap imageToSave = bmp;
                     messageImage.setOnLongClickListener(v -> { saveImageToGallery(imageToSave); return true; });
                     messageImage.setContentDescription("Kép. Hosszan nyomva mentés a galériába.");
-                    android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();int sw=metrics.widthPixels;float scale=Math.min(3f,Math.min((float)Math.min((int)(320*metrics.density), (int)(sw*.70f)-(int)(28*metrics.density))/bmp.getWidth(),(float)(480*metrics.density)/bmp.getHeight()));
+                    android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();int sw=metrics.widthPixels;float availableWidth=Math.max(1,(int)(sw*.90f)-(int)(24*metrics.density));float availableHeight=640*metrics.density;float scale=Math.min(4f,Math.min(availableWidth/bmp.getWidth(),availableHeight/bmp.getHeight()));
 					android.widget.LinearLayout.LayoutParams ip=new android.widget.LinearLayout.LayoutParams(Math.max(1,Math.round(bmp.getWidth()*scale)),Math.max(1,Math.round(bmp.getHeight()*scale)));ip.topMargin=(int)(4*metrics.density);messageImage.setLayoutParams(ip);messageImage.setVisibility(View.VISIBLE);
 				} catch(Exception ignored){imageDecodeFailed=true;messageImage.setVisibility(View.GONE);} }
 				else { messageImage.setOnLongClickListener(null); messageImage.setContentDescription(null); messageImage.setImageDrawable(null); messageImage.setVisibility(View.GONE); }
