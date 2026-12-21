@@ -816,7 +816,17 @@ public class MainActivity extends AppCompatActivity {
 						final String receivedText = new String(payload, StandardCharsets.UTF_8).trim();
 						final String receivedQuality = qualityColor(fetchDecoderQuality());
 						handler.post(() -> {
-							if (!callSign.isEmpty() && receivedSender.equalsIgnoreCase(callSign)) addLine(receivedSender, getString(R.string.message_forwarded));
+							if (!callSign.isEmpty() && receivedSender.equalsIgnoreCase(callSign)) {
+								// Ignore our own RF echo for protocol/control packets. In particular,
+								// every private image fragment is heard locally and must not create
+								// a "message forwarded" row in the shared conversation.
+								if (!receivedText.startsWith("ORI1|") && !receivedText.startsWith("ORMSG1|")
+										&& !receivedText.startsWith("ORPING1|") && !receivedText.startsWith("ORPONG1|")
+										&& !receivedText.startsWith("ORCTRL1|") && !receivedText.startsWith("ORIMGACK1|")
+										&& !receivedText.startsWith("ORIMGNACK1|")) {
+									addLine(receivedSender, getString(R.string.message_forwarded));
+								}
+							}
 							else if (receivedText.startsWith("ORHELLO1|")) { if (receivedText.substring(9).trim().equalsIgnoreCase(receivedSender)) { addPartner(receivedSender); addLine(receivedSender, getString(R.string.availability_message, receivedSender)); } }
 							else if (receivedText.startsWith("ORPING1|")) handleNetworkPing(receivedSender, receivedText);
 							else if (receivedText.startsWith("ORPONG1|")) handleNetworkPong(receivedSender, receivedText);
@@ -1726,7 +1736,15 @@ public class MainActivity extends AppCompatActivity {
 		binding.callsignInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});
 		binding.callsignInput.setText(conversationPrefs().getString("groupChannel", ""));
 		binding.callsignLayout.setError(null);
-		binding.pingButton.setOnClickListener(v -> transmitAvailability());
+		binding.pingButton.setOnClickListener(v -> {
+			if (activePrivatePartner != null) {
+				// A ping from a private conversation must be addressed to that partner,
+				// never broadcast to the shared channel.
+				sendPrivateMessage(activePrivatePartner, "ORCTRL1|PING|P");
+			} else {
+				transmitAvailability();
+			}
+		});
 		binding.partnersButton.setOnClickListener(v -> showPartnerList());
 		binding.sendLocationButton.setOnClickListener(v -> requestLocationForSharing());
 		binding.imageAttachButton.setVisibility(View.GONE);
