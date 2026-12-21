@@ -426,6 +426,9 @@ public class MainActivity extends AppCompatActivity {
                     messageImage.setOnLongClickListener(v -> { saveImageToGallery(imageToSave); return true; });
                     messageImage.setOnClickListener(v -> {
                         ImageView fullImage = new ImageView(MainActivity.this);
+                        fullImage.setLayoutParams(new android.view.ViewGroup.LayoutParams(
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
                         fullImage.setImageBitmap(imageToSave);
                         fullImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
                         fullImage.setBackgroundColor(Color.BLACK);
