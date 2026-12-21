@@ -1,5 +1,5 @@
 name: Build Orfeusz debug APK
-# Rebuild after improving image status contrast on light bubbles.
+# Rebuild after adaptive image status colors, retry completion notice and faster NACK timeout.
 
 on:
   push:
