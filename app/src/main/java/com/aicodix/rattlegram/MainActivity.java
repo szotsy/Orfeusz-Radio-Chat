@@ -49,6 +49,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.File;
 import java.security.MessageDigest;
 import javax.crypto.Cipher;
 import javax.crypto.SecretKeyFactory;
