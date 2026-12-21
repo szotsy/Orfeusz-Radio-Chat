@@ -1805,7 +1805,8 @@ public class MainActivity extends AppCompatActivity {
 				if (activePrivatePartner == null) draftText = s.toString();
 				else privateDrafts.put(activePrivatePartner, s.toString());
 				updateMessageCapacity(binding.messageCapacity, s.toString());
-				storeSettings();
+				if (activePrivatePartner == null)
+					conversationPrefs().edit().putString("draftText", draftText).apply();
 			}
 			@Override public void afterTextChanged(Editable s) { }
 		});
