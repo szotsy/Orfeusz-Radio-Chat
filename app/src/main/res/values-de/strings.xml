@@ -116,13 +116,7 @@ Nur die decodierten Textnachrichten werden dauerhaft auf deinem Gerät gespeiche
     <string name="payload_unknown">Unbekannte Nutzdaten</string>
     <string name="force_quit_prompt">Möchtest du die App wirklich beenden? Der Funkempfang im Hintergrund wird ebenfalls gestoppt.</string>
     <string name="about">Über Orfeusz Rattlegram</string>
-    <string name="about_text">Orfeusz Rattlegram %1$s
-\n\nEine Funk-Textnachrichten-App. Sendet kurze Textnachrichten und Pings über ein Audiomodem.
-\n\nDiese App basiert auf dem Open-Source-Projekt Rattlegram. Originale Modem- und Signalverarbeitungskomponenten:
-\n\nOFDM-Modem: https://github.com/aicodix/modem
-\nPolardekodierung: https://github.com/aicodix/code
-\nDigitale Signalverarbeitung: https://github.com/aicodix/dsp
-\n\nOrfeusz Rattlegram wurde mit den oben aufgeführten Komponenten erstellt.</string>
+    <string name="about_text">Orfeusz Radio Chat %1$s. Originaler Orfeusz-Anwendungscode: GNU GPL-3.0-only. Rattlegram von Ahmet Inan, Version 1.19: 0BSD. GaterV3-Restore-FP32-Modell von Philip Hofmann (Phhofm): CC BY 4.0. ONNX Runtime Android: MIT. AndroidX und Material Components: Apache License 2.0. Vollständige Lizenztexte und Hinweise zu Drittanbieter-Komponenten finden Sie in LICENSES.md und THIRD_PARTY_NOTICES.md im Projekt-Repository.</string>
     <string name="base37_characters">(Leerzeichen, 0–9, A–Z)</string>
     <string name="map_title">Karte</string>
 
@@ -167,4 +161,22 @@ Nur die decodierten Textnachrichten werden dauerhaft auf deinem Gerät gespeiche
     <string name="ping_response">Ping-Antwort empfangen</string>
     <string name="audio_level_meter">AUDIOPEGEL</string>
     <string name="receive_signal_meter">EMPFANGSPEGEL</string>
+
+    <string name="gps_location_received_from">GPS-Koordinaten empfangen von: %1$s</string>
+    <string name="one_and_half_seconds">1,5 Sekunden</string>
+    <string name="two_and_half_seconds">2,5 Sekunden</string>
+    <string name="resend_request_sent">Erneute Sendeanforderung gesendet</string>
+    <string name="image_attach">Bild anhängen</string>
+    <string name="image_picker_title">Bild auswählen</string>
+    <string name="image_private_only">Bilder können nur in einem privaten Chat gesendet werden.</string>
+    <string name="image_sending">Komprimiertes Bild wird gesendet (%1$d Bytes, %2$d Pakete)…</string>
+    <string name="image_send_failed">Das Bild konnte nicht für die Funkübertragung vorbereitet werden.</string>
+    <string name="image_receiving_label">Bild wird empfangen…</string>
+    <string name="image_receiving_progress">Bildempfang: %1$s/%2$s Pakete.</string>
+    <string name="image_receive_failed_progress">Bild unvollständig: Nur %1$s/%2$s Pakete empfangen. Die fehlenden Daten können nicht rekonstruiert werden. Bitte den Absender um erneutes Senden bitten.</string>
+    <string name="image_message_label">📷 Bild</string>
+    <string name="image_receive_failed">Bildübertragung fehlgeschlagen. Bitte den Absender um erneutes Senden bitten.</string>
+    <string name="image_raster_partial">Teilbild: %1$d von 4 Bildblöcken empfangen. Graue Bereiche fehlen.</string>
+    <string name="image_save_to_gallery">In Galerie speichern</string>
+    <string name="image_preview_content_description">Bild. Antippen, um es im Vollbild zu öffnen.</string>
 </resources>
