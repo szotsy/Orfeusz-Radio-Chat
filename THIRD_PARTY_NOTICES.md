@@ -27,3 +27,18 @@ Before redistributing an APK, retain all applicable third-party notices and veri
 ## OR Raster v2 image transfer
 
 Orfeusz private images use four independently JPEG-encoded image quadrants. Each quadrant is fragmented into small radio frames and protected by its own CRC32. Receivers display successfully decoded quadrants immediately and retain neutral-gray placeholders for missing quadrants. The original ORIMG1 full-JPEG transfer remains supported for compatibility.
+
+## GaterV3 Restore FP32 model — CC BY 4.0
+
+- Model: `1xgaterv3_r_restore_fp32_op17_onnxslim.onnx`
+- Author: Philip Hofmann (Phhofm)
+- Source and model release: https://github.com/Phhofm/models/releases/tag/1xgaterv3_r_restore
+- License: Creative Commons Attribution 4.0 International (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+The model is included unmodified. Attribution is provided to identify the author and source; the license permits redistribution and adaptation subject to its terms.
+
+## ONNX Runtime Android — MIT
+
+- Package: `com.microsoft.onnxruntime:onnxruntime-android:1.20.0`
+- Project: https://github.com/microsoft/onnxruntime
+- License: MIT: https://github.com/microsoft/onnxruntime/blob/main/LICENSE
