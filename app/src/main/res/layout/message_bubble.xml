@@ -119,7 +119,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:textColor="@color/or_green"
+            android:textColor="#FF000000"
             android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone" />
@@ -132,7 +132,7 @@
             android:layout_marginTop="5dp"
             android:max="100"
             android:progress="0"
-            android:progressTint="@color/or_green"
+            android:progressTint="#FF000000"
             android:progressBackgroundTint="@color/or_surface"
             android:visibility="gone" />
 
