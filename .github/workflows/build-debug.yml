@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/offline-map-simplification
+      - debug/current-main
     paths:
       - "app/**"
       - "gradle/**"
