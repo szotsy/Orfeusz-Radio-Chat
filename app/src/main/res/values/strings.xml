@@ -159,7 +159,7 @@ The resulting text message from the COFDMTV decoder is the only data that gets s
 \nPermission to use, copy, modify, and/or distribute this software for any purpose, with or without fee, is hereby granted. The software is provided “AS IS”, without warranty, and the author disclaims liability for damages.
 \nFull 0BSD license text: https://github.com/szotsy/Orfeusz-Radio-Chat/blob/rebuild-from-v1.0.6/THIRD_PARTY_LICENSES/RATTLEGRAM-0BSD.txt
 \n\nGATERV3 RESTORE FP32 AI MODEL – CC BY 4.0
-\nModel: 1xgaterv3_r_restore_fp32_op17_onnxslim.onnx. Author: Philip Hofmann (Phphom). Source: https://github.com/Phhofm/models/releases/tag/1xgaterv3_r_restore
+\nModel: 1xgaterv3_r_restore_fp32_op17_onnxslim.onnx. Author: Philip Hofmann (Phhofm). Source: https://github.com/Phhofm/models/releases/tag/1xgaterv3_r_restore
 \nLicense: Creative Commons Attribution 4.0 International (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
 \nThe model is redistributed unmodified. Author and source attribution are provided under the license.
 \n\nONNX RUNTIME ANDROID – MIT
