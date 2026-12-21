@@ -798,18 +798,41 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private boolean applyInputRoute(AudioRecord recorder) {
-		// Continuous modem reception uses the selected radio input route.
-		if (recorder == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false;
+		if (recorder == null) return false;
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+
 		android.media.AudioDeviceInfo headsetMic =
 				findAudioDevice(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, true);
-		if (headsetMic == null) {
-			android.util.Log.w("OrfeuszAudio", "Headset microphone not connected; refusing built-in mic fallback");
-			return false;
+		android.media.AudioDeviceInfo builtInMic =
+				findAudioDevice(android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC, true);
+
+		android.media.AudioDeviceInfo selected = null;
+		if (audioRouteMode == ROUTE_JACK) {
+			selected = headsetMic;
+			if (selected == null) {
+				android.util.Log.e("OrfeuszAudio", "Jack input selected but headset microphone is not connected");
+				return false;
+			}
+		} else if (audioRouteMode == ROUTE_INTERNAL) {
+			selected = builtInMic;
+		} else {
+			// AUTO prefers a connected headset, otherwise use the phone's own microphone.
+			selected = headsetMic != null ? headsetMic : builtInMic;
 		}
-		boolean accepted = recorder.setPreferredDevice(headsetMic);
-		if (!accepted)
-			android.util.Log.w("OrfeuszAudio", "Headset microphone route preference rejected");
-		return accepted;
+
+		// If Android does not expose a built-in mic device entry, leave routing to
+		// the system default instead of disabling recording altogether.
+		if (selected == null) {
+			android.util.Log.w("OrfeuszAudio", "No explicit input device found; keeping Android default route");
+			return audioRouteMode != ROUTE_JACK;
+		}
+		boolean accepted = recorder.setPreferredDevice(selected);
+		if (!accepted) {
+			android.util.Log.w("OrfeuszAudio", "Input route preference rejected: " + selected.getType());
+			return audioRouteMode != ROUTE_JACK;
+		}
+		android.util.Log.i("OrfeuszAudio", "Input route selected: " + selected.getType());
+		return true;
 	}	private void applyOutputRoute(AudioTrack track) {
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || track == null) return;
 		int type = audioRouteMode == ROUTE_JACK ? android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET
