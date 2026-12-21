@@ -2393,10 +2393,7 @@ public class MainActivity extends AppCompatActivity {
 		}
 		String wire = imageTransmitQueue.removeFirst();
 		imagePacketInFlight = true;
-		byte[] data = Arrays.copyOf(wire.getBytes(StandardCharsets.US_ASCII), payload.length);
-		configureEncoder(data, callTerm(), carrierFrequency, noiseSymbols, false);
-		for (int i = 0; i < 5; i++) { produceEncoder(outputBuffer, outputChannel); audioTrack.write(outputBuffer, 0, outputBuffer.length); }
-		audioTrack.play(); setStatus(getString(R.string.transmitting));
+		transmitRawPayload(wire, true);
 	}
 
 	private void sendNextDeferredPayloadOrListen() {
@@ -2671,7 +2668,14 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void transmitRawPayload(String text) {
-		if (imageSending) { deferredTransmitQueue.addLast(text); return; }
+		transmitRawPayload(text, false);
+	}
+
+	// Image fragments use the exact same encoder/AudioTrack path as private text
+	// payloads. The flag only lets the active image queue enter while all other
+	// transmissions remain deferred until the image transfer has finished.
+	private void transmitRawPayload(String text, boolean imagePacket) {
+		if (imageSending && !imagePacket) { deferredTransmitQueue.addLast(text); return; }
 		if (audioTrack == null || text.getBytes(StandardCharsets.UTF_8).length > 170) return;
 		stopListening();
 		byte[] data = Arrays.copyOf(text.getBytes(StandardCharsets.UTF_8), payload.length);
