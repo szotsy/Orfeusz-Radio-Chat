@@ -172,4 +172,9 @@ A készülék tartós tárhelyére kizárólag a dekódolt szöveges üzenetek k
     <string name="image_raster_partial">Részleges kép: 4 képrészből %1$d érkezett meg. A szürke területek hiányoznak.</string>
     <string name="image_save_to_gallery">Mentés a galériába</string>
     <string name="image_preview_content_description">Kép. Koppintással teljes képernyőn megnyitható.</string>
+
+    <string name="or_subtitle">OFFLINE RÁDIÓÜZENETEK</string>
+    <string name="or_badge">ORFEUSZ • RÁDIÓ</string>
+    <string name="map_attribution">© OpenStreetMap közreműködők · OpenFreeMap</string>
+    <string name="bytes_remaining">%1$d bájt maradt</string>
 </resources>
