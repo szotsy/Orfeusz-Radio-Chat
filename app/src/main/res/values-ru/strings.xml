@@ -109,13 +109,7 @@
     <string name="payload_unknown">Неизвестные данные</string>
     <string name="force_quit_prompt">Вы действительно хотите закрыть приложение? Приём радио в фоновом режиме также остановится.</string>
     <string name="about">О приложении Orfeusz Rattlegram</string>
-    <string name="about_text">Orfeusz Rattlegram %1$s
-\n\nПриложение для обмена текстовыми радиосообщениями. Отправляет короткие текстовые сообщения и ping с помощью аудиомодема.
-\n\nПриложение основано на проекте Rattlegram с открытым исходным кодом. Исходные компоненты модема и обработки сигнала:
-\n\nOFDM-модем: https://github.com/aicodix/modem
-\nПолярное декодирование: https://github.com/aicodix/code
-\nЦифровая обработка сигналов: https://github.com/aicodix/dsp
-\n\nOrfeusz Rattlegram создан с использованием перечисленных выше компонентов.</string>
+    <string name="about_text">Orfeusz Radio Chat %1$s. Оригинальный код Orfeusz: GNU GPL-3.0-only. Rattlegram, автор Ahmet Inan, версия 1.19: 0BSD. Модель GaterV3 Restore FP32, автор Philip Hofmann (Phhofm): CC BY 4.0. ONNX Runtime Android: MIT. AndroidX и Material Components: Apache License 2.0. Полные тексты лицензий и уведомления о сторонних компонентах находятся в файлах LICENSES.md и THIRD_PARTY_NOTICES.md в репозитории проекта.</string>
     <string name="base37_characters">(пробел, 0–9, A–Z)</string>
     <string name="map_title">Карта</string>
 
@@ -160,4 +154,29 @@
     <string name="ping_response">Ответ на пинг получен</string>
     <string name="audio_level_meter">УРОВЕНЬ ЗВУКА</string>
     <string name="receive_signal_meter">УРОВЕНЬ ПРИЁМА</string>
+
+    <string name="message_alert_settings">Уведомления о сообщениях</string>
+    <string name="gps_location_received_from">Координаты GPS получены от: %1$s</string>
+    <string name="audio_route">Маршрутизация звука</string>
+    <string name="audio_route_auto">Автоматически</string>
+    <string name="audio_route_jack">Принудительно использовать разъём 3,5 мм</string>
+    <string name="audio_route_internal">Встроенные микрофон и динамик</string>
+    <string name="audio_route_jack_missing">Устройство не обнаружило гарнитуру с разъёмом 3,5 мм. Подключите кабель и повторите попытку.</string>
+    <string name="message_sound_enabled">Воспроизводить уведомление о сообщении через динамик устройства</string>
+    <string name="one_and_half_seconds">1,5 секунды</string>
+    <string name="two_and_half_seconds">2,5 секунды</string>
+    <string name="resend_request_sent">Запрос на повторную отправку отправлен</string>
+    <string name="image_attach">Прикрепить изображение</string>
+    <string name="image_picker_title">Выберите изображение</string>
+    <string name="image_private_only">Изображения можно отправлять только в личном чате.</string>
+    <string name="image_sending">Отправка сжатого изображения (%1$d байт, пакетов: %2$d)…</string>
+    <string name="image_send_failed">Не удалось подготовить изображение для передачи по радио.</string>
+    <string name="image_receiving_label">Получение изображения…</string>
+    <string name="image_receiving_progress">Получение изображения: пакеты %1$s/%2$s.</string>
+    <string name="image_receive_failed_progress">Изображение получено не полностью: получено только %1$s/%2$s пакетов. Восстановить отсутствующие данные невозможно. Попросите отправителя переслать изображение.</string>
+    <string name="image_message_label">📷 Изображение</string>
+    <string name="image_receive_failed">Передача изображения не удалась. Попросите отправителя отправить его ещё раз.</string>
+    <string name="image_raster_partial">Изображение получено частично: получено %1$d из 4 блоков. Серые области отсутствуют.</string>
+    <string name="image_save_to_gallery">Сохранить в галерею</string>
+    <string name="image_preview_content_description">Изображение. Нажмите, чтобы открыть на весь экран.</string>
 </resources>
