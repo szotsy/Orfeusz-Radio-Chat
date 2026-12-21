@@ -108,6 +108,17 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
+      - name: Download GaterV3 Restore FP32 ONNX model
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets
+          curl --fail --location --retry 3 \
+            "https://github.com/Phhofm/models/releases/download/1xgaterv3_r_restore/1xgaterv3_r_restore_fp32_op17_onnxslim.onnx" \
+            --output app/src/main/assets/1xgaterv3_r_restore_fp32.onnx
+          MODEL_SIZE="$(stat -c%s app/src/main/assets/1xgaterv3_r_restore_fp32.onnx)"
+          test "$MODEL_SIZE" -gt 80000000
+          echo "GaterV3 model downloaded: $MODEL_SIZE bytes"
+
       - name: Restore Android signing keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -134,6 +145,14 @@ jobs:
           test -s "$APK"
           echo "APK=$APK" >> "$GITHUB_ENV"
           sha256sum "$APK"
+
+      - name: Verify GaterV3 model is inside the signed APK
+        run: |
+          set -euo pipefail
+          SOURCE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$SOURCE_APK"
+          unzip -l "$SOURCE_APK" | awk '$4 == "assets/1xgaterv3_r_restore_fp32.onnx" && $1 > 80000000 { found=1 } END { if (!found) { print "ERROR: GaterV3 model missing from release APK"; exit 1 } }'
+          echo "Verified: GaterV3 model is packaged in the release APK."
 
       - name: Publish stable release from the approved debug source
         env:
