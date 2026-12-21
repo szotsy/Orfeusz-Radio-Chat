@@ -1,5 +1,5 @@
 name: Build Orfeusz debug APK
-# Rebuild after reducing monochrome memory use and fixing image notice matching.
+# Rebuild after fixing immutable bitmap crash in monochrome image sending.
 
 on:
   push:
