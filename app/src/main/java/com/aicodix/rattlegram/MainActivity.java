@@ -2159,21 +2159,24 @@ public class MainActivity extends AppCompatActivity {
 	private void sendSelectedImage(Uri uri) {
 		if(activePrivatePartner==null||!ensureCallSign())return;
 		try {
+			String id=UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase(Locale.ROOT);
+			// Calculate the exact JPEG budget from this recipient's header so every
+			// image fits the 45-packet radio-transfer limit.
+			String imageHeader="ORI1|"+activePrivatePartner+"|"+id+"|00|00|00000000|";
+			int chunkSize=170-imageHeader.getBytes(StandardCharsets.US_ASCII).length;
+			int maxImageBytes=(chunkSize*45*3)/4;
 			Bitmap src = decodeSelectedImage(uri);
 			byte[] jpeg;
 			try {
-				jpeg = compressRadioImage(src, privateImageMonochrome);
+				jpeg = compressRadioImage(src, privateImageMonochrome, maxImageBytes);
 			} finally { src.recycle(); }
-			String id=UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase(Locale.ROOT);
 			String encoded=android.util.Base64.encodeToString(jpeg,android.util.Base64.NO_WRAP);
 			CRC32 crc=new CRC32();crc.update(jpeg);
 			String crcText=String.format(Locale.US,"%08X",crc.getValue());
 			// Image fragments have their own transfer ID and sequence number, so the
 			// per-message ORMSG1 ID/ACK envelope is redundant. Keep only the recipient.
-			String imageHeader="ORI1|"+activePrivatePartner+"|"+id+"|00|00|"+crcText+"|";
-			int chunkSize=170-imageHeader.getBytes(StandardCharsets.US_ASCII).length;
 			int total=(encoded.length()+chunkSize-1)/chunkSize;
-			if(total<1||total>48)throw new IllegalStateException("A kép túl nagy a rádiós átvitelhez.");
+			if(total<1||total>45)throw new IllegalStateException("A kép nem fér el a 45 rádiós csomagban.");
 			List<String> packets=new ArrayList<>(total);
 			for(int i=0;i<total;i++) {
 				String part=encoded.substring(i*chunkSize,Math.min(encoded.length(),(i+1)*chunkSize));
@@ -2253,11 +2256,10 @@ public class MainActivity extends AppCompatActivity {
 			if(activePrivatePartner!=null&&sender.equalsIgnoreCase(activePrivatePartner))refreshPrivateChat(true, false);return;}
 	}
 
-	private byte[] compressRadioImage(Bitmap source, boolean monochrome) throws Exception {
+	private byte[] compressRadioImage(Bitmap source, boolean monochrome, int maxBytes) throws Exception {
 		int width = source.getWidth(), height = source.getHeight();
 		// Keep the radio image dimensions and payload limit unchanged.
 		final int maxDimension = 480;
-		final int maxBytes = 4500;
 		float scale = Math.min(1f, Math.min((float)maxDimension / width, (float)maxDimension / height));
 		width = Math.max(1, Math.round(width * scale));
 		height = Math.max(1, Math.round(height * scale));
@@ -2308,7 +2310,7 @@ public class MainActivity extends AppCompatActivity {
 				byte[] bytes = out.toByteArray();
 				if (bytes.length <= maxBytes) return bytes;
 			}
-			throw new IllegalStateException("A kép nem fér el a 4500 bájtos rádiós keretben 480-as méret mellett.");
+			throw new IllegalStateException("A kép 480 pixeles méretben, a 45 csomagos korláton belül nem tömöríthető tovább.");
 		} finally {
 			if (!scaled.isRecycled()) scaled.recycle();
 		}
