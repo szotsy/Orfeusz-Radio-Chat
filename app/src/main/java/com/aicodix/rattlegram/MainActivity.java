@@ -2148,6 +2148,7 @@ public class MainActivity extends AppCompatActivity {
 			imageTransmitQueue.addAll(packets);
 			// Lock the current chat viewport before refreshing the newly-added image row.
 			imageSending=true;
+			updateIncomingImageComposerLock();
 			refreshPrivateChat(false, true);
 			stopListening();
 			continueImageTransmission();
@@ -2266,6 +2267,7 @@ public class MainActivity extends AppCompatActivity {
 				updateOutgoingImageProgress(true);
 			}
 			imageSending = false;
+			updateIncomingImageComposerLock();
 			imageTransmitId = null;
 			imageTransmitPartner = null;
 			imageTransmitEncoded = null;
@@ -2342,7 +2344,7 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private boolean isIncomingImageTransferActive() {
-		return !incomingImages.isEmpty();
+		return !incomingImages.isEmpty() || imageSending;
 	}
 
 	private void updateIncomingImageComposerLock() {
@@ -2669,6 +2671,7 @@ public class MainActivity extends AppCompatActivity {
 		}
 		imageTransmitQueue.clear();		imageTransmitQueue.addAll(retry);
 		imageSending = true;
+		updateIncomingImageComposerLock();
 		stopListening();
 		continueImageTransmission();
 	}
@@ -3656,7 +3659,9 @@ public class MainActivity extends AppCompatActivity {
 	}
 	private void sendCurrentMessage() {
 		if (isIncomingImageTransferActive()) {
-			android.widget.Toast.makeText(this, "Kép fogadása folyamatban. Üzenetküldés most nem lehetséges.", android.widget.Toast.LENGTH_SHORT).show();
+			android.widget.Toast.makeText(this, imageSending
+					? "Képküldés folyamatban. Üzenetküldés most nem lehetséges."
+					: "Kép fogadása folyamatban. Üzenetküldés most nem lehetséges.", android.widget.Toast.LENGTH_SHORT).show();
 			return;
 		}
 		String text = binding.messageInput.getText().toString().trim();
