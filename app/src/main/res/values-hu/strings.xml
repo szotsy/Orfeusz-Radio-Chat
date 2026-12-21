@@ -170,4 +170,6 @@ A készülék tartós tárhelyére kizárólag a dekódolt szöveges üzenetek k
     <string name="image_message_label">📷 Kép</string>
     <string name="image_receive_failed">A kép fogadása sikertelen. Kérd meg a küldőt az újbóli elküldésre.</string>
     <string name="image_raster_partial">Részleges kép: 4 képrészből %1$d érkezett meg. A szürke területek hiányoznak.</string>
+    <string name="image_save_to_gallery">Mentés a galériába</string>
+    <string name="image_preview_content_description">Kép. Koppintással teljes képernyőn megnyitható.</string>
 </resources>
