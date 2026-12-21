@@ -423,30 +423,59 @@ public class MainActivity extends AppCompatActivity {
 					}else if (bmp == null){byte[] bytes=android.util.Base64.decode(imagePayload.substring(PRIVATE_IMAGE_PREFIX.length()),android.util.Base64.DEFAULT);bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bmp==null)throw new IllegalArgumentException("Invalid image");}
 					messageImage.setImageBitmap(bmp);
                     final Bitmap imageToSave = bmp;
-                    messageImage.setOnLongClickListener(v -> { saveImageToGallery(imageToSave); return true; });
+                    messageImage.setOnLongClickListener(null);
                     messageImage.setOnClickListener(v -> {
+                        int pad = (int)(12 * getResources().getDisplayMetrics().density);
+                        int buttonHeight = (int)(52 * getResources().getDisplayMetrics().density);
+                        LinearLayout previewLayout = new LinearLayout(MainActivity.this);
+                        previewLayout.setOrientation(LinearLayout.VERTICAL);
+                        previewLayout.setGravity(Gravity.CENTER);
+                        previewLayout.setPadding(pad, pad, pad, pad);
+                        previewLayout.setBackgroundColor(Color.BLACK);
+
                         ImageView fullImage = new ImageView(MainActivity.this);
-                        fullImage.setLayoutParams(new android.view.ViewGroup.LayoutParams(
-                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
                         fullImage.setImageBitmap(imageToSave);
                         fullImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                        fullImage.setBackgroundColor(Color.BLACK);
-                        int pad = (int)(8 * getResources().getDisplayMetrics().density);
-                        fullImage.setPadding(pad, pad, pad, pad);
-                        AlertDialog dialog = new AlertDialog.Builder(MainActivity.this)
-                                .setView(fullImage)
-                                .setPositiveButton("Bezárás", null)
+                        previewLayout.addView(fullImage, new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+                        android.widget.Button saveButton = new android.widget.Button(MainActivity.this);
+                        saveButton.setText(R.string.image_save_to_gallery);
+                        saveButton.setTextColor(Color.WHITE);
+                        GradientDrawable saveBackground = new GradientDrawable();
+                        saveBackground.setColor(getColor(R.color.or_green));
+                        saveBackground.setCornerRadius(10 * getResources().getDisplayMetrics().density);
+                        saveButton.setBackground(saveBackground);
+                        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, buttonHeight);
+                        saveParams.topMargin = pad;
+                        previewLayout.addView(saveButton, saveParams);
+
+                        android.widget.Button closeButton = new android.widget.Button(MainActivity.this);
+                        closeButton.setText(R.string.close);
+                        closeButton.setTextColor(Color.WHITE);
+                        GradientDrawable closeBackground = new GradientDrawable();
+                        closeBackground.setColor(0xFF333333);
+                        closeBackground.setCornerRadius(10 * getResources().getDisplayMetrics().density);
+                        closeButton.setBackground(closeBackground);
+                        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, buttonHeight);
+                        closeParams.topMargin = (int)(6 * getResources().getDisplayMetrics().density);
+                        previewLayout.addView(closeButton, closeParams);
+
+                        AlertDialog dialog = new AlertDialog.Builder(MainActivity.this, R.style.Theme_AlertDialog)
+                                .setView(previewLayout)
                                 .create();
+                        saveButton.setOnClickListener(button -> saveImageToGallery(imageToSave));
+                        closeButton.setOnClickListener(button -> dialog.dismiss());
                         dialog.show();
                         android.view.Window window = dialog.getWindow();
                         if (window != null) {
                             window.setBackgroundDrawableResource(android.R.color.black);
-                            window.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                                    android.view.WindowManager.LayoutParams.MATCH_PARENT);
+                            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
                         }
                     });
-                    messageImage.setContentDescription("Kép. Koppintásra teljes képernyős megtekintés, hosszan nyomva mentés.");
+                    messageImage.setContentDescription(getString(R.string.image_preview_content_description));
                     android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
                     int availableWidth=(int)(metrics.widthPixels*.90f);
                     int availableHeight=(int)(metrics.heightPixels*.58f);
