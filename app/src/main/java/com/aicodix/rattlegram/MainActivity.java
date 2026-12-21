@@ -2257,18 +2257,85 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private byte[] compressRadioImage(Bitmap source, boolean monochrome, int maxBytes) throws Exception {
-		int width = source.getWidth(), height = source.getHeight();
-		// Keep the radio image dimensions and payload limit unchanged.
+		int sourceWidth = source.getWidth(), sourceHeight = source.getHeight();
 		final int maxDimension = 480;
-		float scale = Math.min(1f, Math.min((float)maxDimension / width, (float)maxDimension / height));
-		width = Math.max(1, Math.round(width * scale));
-		height = Math.max(1, Math.round(height * scale));
-		Bitmap resized = Bitmap.createScaledBitmap(source, width, height, true);
-		Bitmap scaled = resized.copy(Bitmap.Config.ARGB_8888, true);
-		if (resized != scaled) resized.recycle();
+		final int minimumDimension = 96;
+		float initialScale = Math.min(1f, Math.min((float)maxDimension / sourceWidth, (float)maxDimension / sourceHeight));
+		int width = Math.max(1, Math.round(sourceWidth * initialScale));
+		int height = Math.max(1, Math.round(sourceHeight * initialScale));
+
+		// Prefer readable detail: keep JPEG quality at 70 or higher and reduce
+		// dimensions gradually only when the recipient's 45-packet budget requires it.
+		final int[] preferredQualities = {95, 92, 90, 88, 86, 84, 82, 80, 78, 76, 74, 72, 70};
+		final int[] fallbackQualities = {65, 60, 55, 50, 45, 40, 35};
+		for (int pass = 0; pass < 48; pass++) {
+			Bitmap resized = Bitmap.createScaledBitmap(source, width, height, true);
+			Bitmap scaled = resized.copy(Bitmap.Config.ARGB_8888, true);
+			if (resized != source && resized != scaled) resized.recycle();
+			if (scaled == null) throw new IllegalStateException("A kép előkészítése nem sikerült.");
+			try {
+				int[] pixels = new int[width * height];
+				scaled.getPixels(pixels, 0, width, 0, 0, width, height);
+				if (monochrome) {
+					for (int p = 0; p < pixels.length; p++) {
+						int color = pixels[p];
+						int gray = (int)(0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color));
+						pixels[p] = Color.rgb(gray, gray, gray);
+					}
+				}
+
+				// A restrained unsharp mask restores edges after each resize without
+				// repeatedly sharpening an already-sharpened intermediate bitmap.
+				int[] sourcePixels = pixels.clone();
+				for (int y = 1; y < height - 1; y++) {
+					for (int x = 1; x < width - 1; x++) {
+						int p = y * width + x;
+						int c = sourcePixels[p];
+						int r = Color.red(c), g = Color.green(c), b = Color.blue(c);
+						int blurR = 0, blurG = 0, blurB = 0;
+						for (int dy = -1; dy <= 1; dy++) {
+							for (int dx = -1; dx <= 1; dx++) {
+								int neighbor = sourcePixels[p + dy * width + dx];
+								blurR += Color.red(neighbor);
+								blurG += Color.green(neighbor);
+								blurB += Color.blue(neighbor);
+							}
+						}
+						int nr = Math.max(0, Math.min(255, Math.round(r + 0.35f * (r - blurR / 9f))));
+						int ng = Math.max(0, Math.min(255, Math.round(g + 0.35f * (g - blurG / 9f))));
+						int nb = Math.max(0, Math.min(255, Math.round(b + 0.35f * (b - blurB / 9f))));
+						pixels[p] = Color.rgb(nr, ng, nb);
+					}
+				}
+				scaled.setPixels(pixels, 0, width, 0, 0, width, height);
+
+				for (int quality : preferredQualities) {
+					ByteArrayOutputStream out = new ByteArrayOutputStream();
+					if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, out))
+						throw new IllegalStateException("JPEG compression failed");
+					byte[] bytes = out.toByteArray();
+					if (bytes.length <= maxBytes) return bytes;
+				}
+			} finally {
+				if (!scaled.isRecycled()) scaled.recycle();
+			}
+
+			if (Math.max(width, height) <= minimumDimension) break;
+			int nextW = Math.max(1, Math.round(width * 0.94f));
+			int nextH = Math.max(1, Math.round(height * 0.94f));
+			if (nextW == width && nextH == height) break;
+			width = nextW;
+			height = nextH;
+		}
+
+		// Very unusual/high-detail images get a final low-quality safety pass.
+		Bitmap finalResized = Bitmap.createScaledBitmap(source, width, height, true);
+		Bitmap finalScaled = finalResized.copy(Bitmap.Config.ARGB_8888, true);
+		if (finalResized != source && finalResized != finalScaled) finalResized.recycle();
+		if (finalScaled == null) throw new IllegalStateException("A kép előkészítése nem sikerült.");
 		try {
 			int[] pixels = new int[width * height];
-			scaled.getPixels(pixels, 0, width, 0, 0, width, height);
+			finalScaled.getPixels(pixels, 0, width, 0, 0, width, height);
 			if (monochrome) {
 				for (int p = 0; p < pixels.length; p++) {
 					int color = pixels[p];
@@ -2276,43 +2343,33 @@ public class MainActivity extends AppCompatActivity {
 					pixels[p] = Color.rgb(gray, gray, gray);
 				}
 			}
-
-			// Apply a restrained unsharp mask to recover fine edges after downscaling.
 			int[] sourcePixels = pixels.clone();
 			for (int y = 1; y < height - 1; y++) {
 				for (int x = 1; x < width - 1; x++) {
-					int p = y * width + x;
-					int c = sourcePixels[p];
+					int p = y * width + x, c = sourcePixels[p];
 					int r = Color.red(c), g = Color.green(c), b = Color.blue(c);
 					int blurR = 0, blurG = 0, blurB = 0;
-					for (int dy = -1; dy <= 1; dy++) {
-						for (int dx = -1; dx <= 1; dx++) {
-							int neighbor = sourcePixels[p + dy * width + dx];
-							blurR += Color.red(neighbor);
-							blurG += Color.green(neighbor);
-							blurB += Color.blue(neighbor);
-						}
+					for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+						int n = sourcePixels[p + dy * width + dx];
+						blurR += Color.red(n); blurG += Color.green(n); blurB += Color.blue(n);
 					}
-					int nr = Math.max(0, Math.min(255, Math.round(r + 0.35f * (r - blurR / 9f))));
-					int ng = Math.max(0, Math.min(255, Math.round(g + 0.35f * (g - blurG / 9f))));
-					int nb = Math.max(0, Math.min(255, Math.round(b + 0.35f * (b - blurB / 9f))));
-					pixels[p] = Color.rgb(nr, ng, nb);
+					pixels[p] = Color.rgb(
+							Math.max(0, Math.min(255, Math.round(r + 0.35f * (r - blurR / 9f)))),
+							Math.max(0, Math.min(255, Math.round(g + 0.35f * (g - blurG / 9f)))),
+							Math.max(0, Math.min(255, Math.round(b + 0.35f * (b - blurB / 9f)))));
 				}
 			}
-			scaled.setPixels(pixels, 0, width, 0, 0, width, height);
-
-			// Keep the full 480px maximum dimension; select the best JPEG quality
-			// that fits the recipient-specific 45-packet radio payload budget.
-			for (int quality : new int[]{95, 92, 90, 88, 86, 84, 82, 80, 78, 76, 74, 72, 70, 68, 66, 64, 62, 60, 58, 56, 54, 52, 50, 48, 46, 44, 42, 40, 38, 36, 34, 32, 30, 28, 26, 24, 22, 20}) {
+			finalScaled.setPixels(pixels, 0, width, 0, 0, width, height);
+			for (int quality : fallbackQualities) {
 				ByteArrayOutputStream out = new ByteArrayOutputStream();
-				if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, out))
+				if (!finalScaled.compress(Bitmap.CompressFormat.JPEG, quality, out))
 					throw new IllegalStateException("JPEG compression failed");
 				byte[] bytes = out.toByteArray();
 				if (bytes.length <= maxBytes) return bytes;
 			}
-			throw new IllegalStateException("A kép 480 pixeles méretben, a 45 csomagos korláton belül nem tömöríthető tovább.");
+			throw new IllegalStateException("A kép nem fér el a címzett 45 rádiós csomagos keretében.");
 		} finally {
-			if (!scaled.isRecycled()) scaled.recycle();
+			if (!finalScaled.isRecycled()) finalScaled.recycle();
 		}
 	}
 	private void continueImageTransmission() {
