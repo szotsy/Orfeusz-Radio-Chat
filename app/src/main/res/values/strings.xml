@@ -1,5 +1,5 @@
 <resources>
-	<string name="app_name" translatable="false">Orfeusz Rattlegram</string>
+	<string name="app_name" translatable="false">Orfeusz Radio Chat</string>
     <string name="or_subtitle">OFFLINE RADIO MESSAGES</string>
     <string name="or_badge">ORFEUSZ • RADIO</string>
     <string name="map_attribution">© OpenStreetMap contributors · OpenFreeMap</string>
@@ -127,14 +127,14 @@ Having access to the microphone is considered to be a sensitive permission and y
 The audio recorded from the microphone is used only by the COFDMTV decoder to receive text messages.
 Rattlegram uses a very small temporary buffer in volatile memory and constantly overwrites that buffer with new data from the microphone.
 The resulting text message from the COFDMTV decoder is the only data that gets stored in persistent storage on your device.</string>
-	<string name="about">About Orfeusz Rattlegram</string>
-	<string name="about_text">Orfeusz Rattlegram %1$s
+	<string name="about">About Orfeusz Radio Chat</string>
+	<string name="about_text">Orfeusz Radio Chat %1$s
 \n\nA radio text messaging application. Sends short text messages and pings using an audio-frequency modem.
 \n\nThis application is based on the open-source Rattlegram project. Original modem and signal-processing components:
 \n\nOFDM modem: https://github.com/aicodix/modem
 \nPolar decoding: https://github.com/aicodix/code
 \nDigital signal processing: https://github.com/aicodix/dsp
-\n\nOrfeusz Rattlegram is built using the components listed above.</string>
+\n\nOrfeusz Radio Chat is built using the components listed above.</string>
 	<string name="base37_characters">(space, 0–9, A-Z)</string>
 \t<string name="map_title">Map</string>
 
