@@ -54,6 +54,7 @@ jobs:
           echo "DEBUG_ARTIFACT_ID=$ARTIFACT_ID" >> "$GITHUB_ENV"
           echo "DEBUG_ARTIFACT_DIGEST=$ARTIFACT_DIGEST" >> "$GITHUB_ENV"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "TAG=v$VERSION" >> "$GITHUB_ENV"
           echo "Approved debug run: #$DEBUG_RUN_ID"
           echo "Source commit: $SOURCE_COMMIT"
