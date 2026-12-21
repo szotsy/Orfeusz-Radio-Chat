@@ -2208,50 +2208,63 @@ public class MainActivity extends AppCompatActivity {
 
 	private byte[] compressRadioImage(Bitmap source, boolean monochrome) throws Exception {
 		int width = source.getWidth(), height = source.getHeight();
-		// Preserve the original full-colour image quality and radio payload limit.
+		// Keep the radio image dimensions and payload limit unchanged.
 		final int maxDimension = 480;
 		final int maxBytes = 4500;
 		float scale = Math.min(1f, Math.min((float)maxDimension / width, (float)maxDimension / height));
-		width = Math.max(1, Math.round(width * scale)); height = Math.max(1, Math.round(height * scale));
+		width = Math.max(1, Math.round(width * scale));
+		height = Math.max(1, Math.round(height * scale));
 		Bitmap resized = Bitmap.createScaledBitmap(source, width, height, true);
-		Bitmap scaled = monochrome ? resized.copy(Bitmap.Config.ARGB_8888, true) : resized;
-		if (monochrome && scaled != resized) resized.recycle();
+		Bitmap scaled = resized.copy(Bitmap.Config.ARGB_8888, true);
+		if (resized != scaled) resized.recycle();
 		try {
-			// Work on a mutable copy: createScaledBitmap may return the original immutable bitmap.
+			int[] pixels = new int[width * height];
+			scaled.getPixels(pixels, 0, width, 0, 0, width, height);
 			if (monochrome) {
-				int[] pixels = new int[width * height];
-				scaled.getPixels(pixels, 0, width, 0, 0, width, height);
 				for (int p = 0; p < pixels.length; p++) {
 					int color = pixels[p];
 					int gray = (int)(0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color));
 					pixels[p] = Color.rgb(gray, gray, gray);
 				}
-				scaled.setPixels(pixels, 0, width, 0, 0, width, height);
 			}
-			// The radio protocol allows at most 48 chunks; keep each radio frame unchanged.
-			// Keep reducing dimensions until the JPEG is guaranteed to fit, including
-			// very narrow portrait photos; do not stop at an arbitrary width threshold.
-			for (int pass = 0; pass < 24; pass++) {
-				for (int quality : new int[]{90, 86, 82, 78, 74, 70, 66, 62, 58, 54, 50, 46, 42, 38, 34, 30}) {
-					ByteArrayOutputStream out = new ByteArrayOutputStream();
-					if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, out))
-						throw new IllegalStateException("JPEG compression failed");
-					byte[] bytes = out.toByteArray();
-					if (bytes.length <= maxBytes) return bytes;
+
+			// Apply a restrained unsharp mask to recover fine edges after downscaling.
+			int[] sourcePixels = pixels.clone();
+			for (int y = 1; y < height - 1; y++) {
+				for (int x = 1; x < width - 1; x++) {
+					int p = y * width + x;
+					int c = sourcePixels[p];
+					int r = Color.red(c), g = Color.green(c), b = Color.blue(c);
+					int blurR = 0, blurG = 0, blurB = 0;
+					for (int dy = -1; dy <= 1; dy++) {
+						for (int dx = -1; dx <= 1; dx++) {
+							int neighbor = sourcePixels[p + dy * width + dx];
+							blurR += Color.red(neighbor);
+							blurG += Color.green(neighbor);
+							blurB += Color.blue(neighbor);
+						}
+					}
+					int nr = Math.max(0, Math.min(255, Math.round(r + 0.35f * (r - blurR / 9f))));
+					int ng = Math.max(0, Math.min(255, Math.round(g + 0.35f * (g - blurG / 9f))));
+					int nb = Math.max(0, Math.min(255, Math.round(b + 0.35f * (b - blurB / 9f))));
+					pixels[p] = Color.rgb(nr, ng, nb);
 				}
-				if (width <= 12 || height <= 12) break;
-				int nextW = Math.max(12, Math.round(width * 0.88f));
-				int nextH = Math.max(12, Math.round(height * 0.88f));
-				if (nextW == width && nextH == height) break;
-				Bitmap smaller = Bitmap.createScaledBitmap(scaled, nextW, nextH, true);
-				scaled.recycle(); scaled = smaller; width = nextW; height = nextH;
 			}
-			ByteArrayOutputStream out = new ByteArrayOutputStream();
-			scaled.compress(Bitmap.CompressFormat.JPEG, 20, out);
-			byte[] result = out.toByteArray();
-			if (result.length > maxBytes) throw new IllegalStateException("Image exceeds selected radio transfer size limit");
-			return result;
-		} finally { if (!scaled.isRecycled()) scaled.recycle(); }
+			scaled.setPixels(pixels, 0, width, 0, 0, width, height);
+
+			// Keep the full 480px maximum dimension; select the best JPEG quality
+			// that fits the existing 4500-byte radio payload budget.
+			for (int quality : new int[]{95, 92, 90, 88, 86, 84, 82, 80, 78, 76, 74, 72, 70, 68, 66, 64, 62, 60, 58, 56, 54, 52, 50, 48, 46, 44, 42, 40, 38, 36, 34, 32, 30, 28, 26, 24, 22, 20}) {
+				ByteArrayOutputStream out = new ByteArrayOutputStream();
+				if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, out))
+					throw new IllegalStateException("JPEG compression failed");
+				byte[] bytes = out.toByteArray();
+				if (bytes.length <= maxBytes) return bytes;
+			}
+			throw new IllegalStateException("A kép nem fér el a 4500 bájtos rádiós keretben 480-as méret mellett.");
+		} finally {
+			if (!scaled.isRecycled()) scaled.recycle();
+		}
 	}
 	private void continueImageTransmission() {
 		if (!imageSending || audioTrack == null) return;
