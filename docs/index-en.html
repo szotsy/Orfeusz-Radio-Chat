@@ -23,7 +23,8 @@
 <article class="card"><span class="feature-mark">10</span><h3>Station management and compass</h3><p>Individual station markers, distance tracking and north-up or heading-up radar orientation.</p></article>
 <article class="card"><span class="feature-mark">11</span><h3>Message log</h3><p>Incoming and outgoing messages, callsigns and timestamps in a readable conversation view.</p></article>
 <article class="card"><span class="feature-mark">12</span><h3>Languages and alerts</h3><p>Hungarian, English, German and Russian interface resources, plus configurable vibration alerts.</p></article>
-<article class="card"><span class="feature-mark">13</span><h3>Clearly audible outdoor alert</h3><p>When a new message arrives, the alert always plays through the Android device’s built-in speaker, regardless of whether a VOX cable is connected. The alert is specifically designed to be clearly audible outdoors.</p></article></div></section>
+<article class="card"><span class="feature-mark">13</span><h3>Clearly audible outdoor alert</h3><p>When a new message arrives, the alert always plays through the Android device’s built-in speaker, regardless of whether a VOX cable is connected. The alert is specifically designed to be clearly audible outdoors.</p></article>
+<article class="card"><span class="feature-mark">14</span><h3>Radio image transmission</h3><p>Send pictures directly over the radio. A picture takes approximately one minute to transfer, depending on reception conditions. If packets are missing, the app automatically retransmits only the missing packets.</p></article></div></section>
 <section id="why-orfeusz"><h2>Why use Orfeusz?</h2><p class="section-intro">Orfeusz is not designed to replace voice radio communications. It complements conventional radio operation with digital messaging and position sharing.</p><div class="grid">
 <article class="card"><span class="feature-mark">01</span><h3>Precise location data</h3><p>There is no need to dictate GPS coordinates over the air: a station can transmit its position, which the receiving operator can view on the radar.</p></article>
 <article class="card"><span class="feature-mark">02</span><h3>Messages you can review</h3><p>Short messages, callsigns and coordinates remain available as text and can be checked again later.</p></article>
@@ -36,7 +37,10 @@
 <figure><img loading="lazy" src="Screenshot_20261213_091951_Orfeusz%20Radio%20Chat.jpg" alt="Orfeusz Radio Chat screen"><figcaption>Radio features</figcaption></figure>
 <figure><img loading="lazy" src="Screenshot_20261213_091958_Orfeusz%20Radio%20Chat.jpg" alt="Orfeusz Radio Chat screen"><figcaption>Settings and interface</figcaption></figure>
 <figure><img loading="lazy" src="Screenshot_20261213_092017_Orfeusz%20Radio%20Chat.jpg" alt="Additional application feature"><figcaption>Additional features</figcaption></figure>
-<figure><img loading="lazy" src="Screenshot_20261213_092023_Orfeusz%20Radio%20Chat.jpg" alt="Orfeusz Radio Chat screen"><figcaption>Stations and position data</figcaption></figure></div></section>
+<figure><img loading="lazy" src="Screenshot_20261213_092023_Orfeusz%20Radio%20Chat.jpg" alt="Orfeusz Radio Chat screen"><figcaption>Stations and position data</figcaption></figure>
+<figure><img loading="lazy" src="Example1.jpg" alt="Radio-transmitted image quality example 1"><figcaption>Radio-transmitted image – example 1</figcaption></figure>
+<figure><img loading="lazy" src="Example2.jpg" alt="Radio-transmitted image quality example 2"><figcaption>Radio-transmitted image – example 2</figcaption></figure>
+<figure><img loading="lazy" src="Picsendscrshot.jpg" alt="Image sending in the Orfeusz Radio Chat interface"><figcaption>Image sending in the app</figcaption></figure></div></section>
 <section><h2>Download</h2><div class="download"><h3>Orfeusz Radio Chat for Android</h3><p>Download the latest stable public version from the GitHub Releases page.</p><a class="btn" href="https://github.com/szotsy/Orfeusz-Radio-Chat/releases">Download stable release · APK</a><a class="btn secondary" href="https://github.com/szotsy/Orfeusz-Radio-Chat/blob/main/README.en.md">Documentation</a></div></section>
 <section><h2>Requirements</h2><ul><li>Android 6.0 (API 23) or later.</li><li>Microphone permission for radio reception.</li><li>Location permission for GPS features.</li><li>Organic Maps is required to hand off exported GPX points.</li></ul><p class="note">Background reception requires the Android foreground-service mechanism and a persistent notification. Manufacturer power-management policies may affect operation.</p></section>
 <section id="comparison"><h2>Orfeusz vs. original Rattlegram</h2><p class="section-intro">Orfeusz is built on the audio modem from the original <a href="https://github.com/aicodix/rattlegram">Rattlegram</a> project. The underlying data transport is shared; the differences are in the user interface and the additional field-oriented features.</p><div style="overflow-x:auto"><table><thead><tr><th>Feature</th><th>Original Rattlegram</th><th>Orfeusz Radio Chat</th></tr></thead><tbody>
@@ -49,6 +53,7 @@
 <tr><td>Data restoration</td><td>—</td><td>✓ The previously used callsign must be entered exactly to restore the data</td></tr>
 <tr><td>“Private” P2P conversation</td><td>No</td><td>✓ Separate conversation per contact</td></tr>
 <tr><td>Delivery confirmation</td><td>No</td><td>✓ In “private” chat</td></tr>
+<tr><td>Radio image transmission</td><td>No</td><td>✓ About one minute per image, depending on reception; automatic retransmission of missing packets only</td></tr>
 <tr><td>GPS position send and receive</td><td>No</td><td>✓ Manual position transmission and reception</td></tr>
 <tr><td>Offline radar</td><td>No</td><td>✓ Received station positions, direction and distance</td></tr>
 <tr><td>Compass and individual station markers</td><td>No</td><td>✓</td></tr>
