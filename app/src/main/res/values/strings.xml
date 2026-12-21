@@ -151,22 +151,7 @@ The audio recorded from the microphone is used only by the COFDMTV decoder to re
 Rattlegram uses a very small temporary buffer in volatile memory and constantly overwrites that buffer with new data from the microphone.
 The resulting text message from the COFDMTV decoder is the only data that gets stored in persistent storage on your device.</string>
 	<string name="about">About Orfeusz Radio Chat</string>
-	<string name="about_text">Orfeusz Radio Chat %1$s
-&#10;&#10;Original Orfeusz-specific application contributions are licensed under GNU GPL v3 (GPL-3.0-only). The complete license text is available in the repository's LICENSE file.
-&#10;&#10;RATTLEGRAM – 0BSD
-&#10;This application is based on the Rattlegram source code by Ahmet Inan: https://github.com/aicodix/rattlegram (imported version 1.19).
-&#10;Copyright (C) 2022 by Ahmet Inan &lt;inan@aicodix.de&gt;
-&#10;Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.
-&#10;THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-&#10;&#10;GATERV3 RESTORE FP32 AI MODEL – CC BY 4.0
-&#10;Model: 1xgaterv3_r_restore_fp32_op17_onnxslim.onnx. Author: Philip Hofmann (Phhofm). Source: https://github.com/Phhofm/models/releases/tag/1xgaterv3_r_restore
-&#10;License: Creative Commons Attribution 4.0 International (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
-&#10;The model is redistributed unmodified. Author and source attribution are provided under the license.
-&#10;&#10;ONNX RUNTIME ANDROID – MIT
-&#10;Microsoft ONNX Runtime Android 1.20.0. License: MIT. https://github.com/microsoft/onnxruntime/blob/main/LICENSE
-&#10;&#10;ANDROIDX AND MATERIAL COMPONENTS – APACHE LICENSE 2.0
-&#10;Included among the direct Android dependencies. License: https://www.apache.org/licenses/LICENSE-2.0
-&#10;&#10;Detailed third-party component and license information: https://github.com/szotsy/Orfeusz-Radio-Chat/blob/rebuild-from-v1.0.6/THIRD_PARTY_NOTICES.md</string>
+	<string name="about_text">Orfeusz Radio Chat %1$s\n\nOriginal Orfeusz-specific application contributions are licensed under GNU GPL v3 (GPL-3.0-only). The complete license text is available in the repository's LICENSE file.\n\nRATTLEGRAM – 0BSD\nThis application is based on the Rattlegram source code by Ahmet Inan: https://github.com/aicodix/rattlegram (imported version 1.19).\nCopyright (C) 2022 by Ahmet Inan &lt;inan@aicodix.de&gt;\nPermission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.\nTHE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.\n\nGATERV3 RESTORE FP32 AI MODEL – CC BY 4.0\nModel: 1xgaterv3_r_restore_fp32_op17_onnxslim.onnx. Author: Philip Hofmann (Phhofm). Source: https://github.com/Phhofm/models/releases/tag/1xgaterv3_r_restore\nLicense: Creative Commons Attribution 4.0 International (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/\nThe model is redistributed unmodified. Author and source attribution are provided under the license.\n\nONNX RUNTIME ANDROID – MIT\nMicrosoft ONNX Runtime Android 1.20.0. License: MIT. https://github.com/microsoft/onnxruntime/blob/main/LICENSE\n\nANDROIDX AND MATERIAL COMPONENTS – APACHE LICENSE 2.0\nIncluded among the direct Android dependencies. License: https://www.apache.org/licenses/LICENSE-2.0\n\nDetailed third-party component and license information: https://github.com/szotsy/Orfeusz-Radio-Chat/blob/rebuild-from-v1.0.6/THIRD_PARTY_NOTICES.md</string>
 \t<string name="map_title">Map</string>
 
 	<string name="map_my_location">My location</string>
