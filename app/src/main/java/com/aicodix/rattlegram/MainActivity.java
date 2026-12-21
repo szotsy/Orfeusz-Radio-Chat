@@ -2164,7 +2164,7 @@ public class MainActivity extends AppCompatActivity {
 			// image fits the 45-packet radio-transfer limit.
 			String imageHeader="ORI1|"+activePrivatePartner+"|"+id+"|00|00|00000000|";
 			int chunkSize=170-imageHeader.getBytes(StandardCharsets.US_ASCII).length;
-			int maxImageBytes=(chunkSize*45*3)/4;
+			int maxImageBytes=Math.min(4500,(chunkSize*45*3)/4);
 			Bitmap src = decodeSelectedImage(uri);
 			byte[] jpeg;
 			try {
