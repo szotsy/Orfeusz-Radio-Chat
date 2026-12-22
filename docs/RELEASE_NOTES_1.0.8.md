@@ -1,21 +1,25 @@
 # Orfeusz Radio Chat 1.0.8 – Release notes
 
-## 🇭🇺 Magyar
-- Javítva a privát képküldés elkülönítése: a képátvitel állapotjelzései és dekódolási hibái nem szemetelik össze a közös csevegést.
-- Javítva a sikertelenül dekódolt szöveges üzenetek újraküldési kérelme.
-- Megőrizve a hosszú nyomásos újraküldési műveletet és a meglévő képküldési működést.
+<details>
+<summary>🇭🇺 Magyar</summary>
 
-## 🇬🇧 English
-- Fixed private image-transfer isolation so image-transfer status and decoding errors do not appear in the shared group chat.
-- Fixed resend requests for text messages that failed to decode.
-- Preserved the long-press resend interaction and the existing image-transfer behavior.
+- Javítva a képküldés: a privát képátvitel állapotjelzései és dekódolási hibái nem jelennek meg a csoportos csevegésben, így nem szemetelik tele azt.
+- Ismét működik a hibásan dekódolt szöveges üzenetek újraküldési kérelme.
+- Az újraküldés továbbra is az üzenet hosszú megnyomásával kezdeményezhető.
+</details>
 
-## 🇩🇪 Deutsch
-- Die Trennung der privaten Bildübertragung wurde korrigiert: Statusmeldungen und Dekodierungsfehler der Bildübertragung erscheinen nicht mehr im gemeinsamen Gruppenchat.
-- Die erneute Anforderung von nicht dekodierbaren Textnachrichten wurde korrigiert.
-- Die Funktion zum erneuten Senden per langem Drücken und das bestehende Verhalten der Bildübertragung bleiben erhalten.
+<details>
+<summary>🇬🇧 English</summary>
 
-## 🇷🇺 Русский
-- Исправлена изоляция приватной передачи изображений: статусы передачи и ошибки декодирования больше не отображаются в общем групповом чате.
-- Исправлен запрос повторной отправки текстовых сообщений, которые не удалось декодировать.
-- Сохранены повторный запрос долгим нажатием и существующая работа передачи изображений.
+- Fixed image sending: private image-transfer status messages and decoding errors no longer appear in the group chat or clutter the conversation.
+- Resend requests for text messages that fail to decode are working again.
+- Resending is still initiated by long-pressing the message.
+</details>
+
+<details>
+<summary>🇩🇪 Deutsch</summary>
+
+- Die Bildübertragung wurde korrigiert: Statusmeldungen und Dekodierungsfehler der privaten Bildübertragung erscheinen nicht mehr im Gruppenchat und überladen den Chatverlauf nicht.
+- Die erneute Anforderung für fehlerhaft dekodierte Textnachrichten funktioniert wieder.
+- Die erneute Sendung wird weiterhin durch langes Drücken auf die Nachricht angefordert.
+</details>
