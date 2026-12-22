@@ -2594,6 +2594,7 @@ public class MainActivity extends AppCompatActivity {
 				}
 				if (!temporary.renameTo(output)) { temporary.delete(); throw new IllegalStateException("Enhanced image save failed"); }
 				aiImagePrefs().edit().putString("file_" + key, output.getAbsolutePath()).putString("state_" + key, "done").apply();
+				scheduleConversationArchiveSave();
 				handler.post(() -> { if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat(true, false); });
 			} catch (OutOfMemoryError oom) {
 				android.util.Log.e("OrfeuszAI", "GaterV3 ran out of memory", oom);
