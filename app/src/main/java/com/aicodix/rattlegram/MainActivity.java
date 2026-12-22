@@ -811,7 +811,13 @@ public class MainActivity extends AppCompatActivity {
 					int result = fetchDecoder(payload);
 					if (result < 0) {
 						final String failedSender = new String(stagedCall).trim();
-						handler.post(() -> addLine(failedSender, getString(R.string.decoding_failed), "R"));
+						handler.post(() -> {
+							// Image fragments are private-chat traffic. Do not leak their
+							// transient RF decode failures into the shared group timeline.
+							if (imageSending || (activePrivatePartner != null
+									&& failedSender.equalsIgnoreCase(activePrivatePartner))) return;
+							addLine(failedSender, getString(R.string.decoding_failed), "R");
+						});
 					} else {
 						final String receivedSender = new String(stagedCall).trim();
 						final String receivedText = new String(payload, StandardCharsets.UTF_8).trim();
