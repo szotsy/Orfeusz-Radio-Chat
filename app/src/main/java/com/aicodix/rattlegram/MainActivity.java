@@ -2499,7 +2499,7 @@ public class MainActivity extends AppCompatActivity {
 		// "*" means every fragment arrived but the assembled JPEG failed CRC/validation.
 		transmitRawPayload("ORIMGNACK1|" + imageId + "|" + (missing.length() == 0 ? "*" : missing.toString()));
 		transfer.timeout = () -> scheduleIncomingImageRetry(key, sender, imageId, transfer);
-		handler.postDelayed(transfer.timeout, 8000L);
+		handler.postDelayed(transfer.timeout, 4000L);
 	}
 
 	private boolean isIncomingImageTransferActive() {
@@ -2640,7 +2640,7 @@ public class MainActivity extends AppCompatActivity {
 			if (transfer.timeout != null) handler.removeCallbacks(transfer.timeout);
 			final ImageTransfer timedTransfer = transfer;
 			transfer.timeout = () -> scheduleIncomingImageRetry(key, sender, fields[1], timedTransfer);
-			handler.postDelayed(transfer.timeout, 8000L);
+			handler.postDelayed(transfer.timeout, 4000L);
 			for (String chunk : transfer.chunks) if (chunk == null) return;
 			StringBuilder joined = new StringBuilder(); for (String chunk : transfer.chunks) joined.append(chunk);
 			byte[] jpeg = android.util.Base64.decode(joined.toString(), android.util.Base64.DEFAULT);
