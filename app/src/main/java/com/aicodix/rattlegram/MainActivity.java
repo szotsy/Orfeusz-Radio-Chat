@@ -1895,7 +1895,14 @@ public class MainActivity extends AppCompatActivity {
 			String stored = privateMode ? privateDisplayMessages.get(position) : messages.getItem(position);
 			// A failed decode can request the sender to repeat their last transmission.
 			if (stored != null && !stored.startsWith(OUTGOING_MARKER) && !stored.startsWith(DATE_MARKER)) {
-				String[] failedLines = stored.split("\\n", 2);
+				// The displayed quality indicator is persisted before the timestamp.
+				// Strip it before parsing the decode-failure header and its timestamp.
+				String failedEntry = stored;
+				if (failedEntry.startsWith(QUALITY_MARKER)) {
+					int qualityEnd = failedEntry.indexOf("]]");
+					if (qualityEnd >= 0) failedEntry = failedEntry.substring(qualityEnd + 2);
+				}
+				String[] failedLines = failedEntry.split("\\n", 2);
 				String[] failedHeader = failedLines[0].split(" - ", 3);
 				if (failedHeader.length > 2 && failedHeader[2].equals(getString(R.string.decoding_failed))) {
 					if (ensureCallSign()) {
