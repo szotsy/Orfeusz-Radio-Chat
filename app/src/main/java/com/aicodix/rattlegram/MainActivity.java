@@ -162,6 +162,7 @@ public class MainActivity extends AppCompatActivity {
 	private final ArrayDeque<String> deferredTransmitQueue = new ArrayDeque<>();
 	private final Map<String, ImageTransfer> incomingImages = new HashMap<>();
 	private final Map<String, List<String>> outgoingImagePackets = new HashMap<>();
+	private final Set<String> pendingImageRetries = new HashSet<>();
 	private boolean imageSending;
 	private boolean imagePacketInFlight;
 	private boolean imageRetrySending;
@@ -188,6 +189,7 @@ public class MainActivity extends AppCompatActivity {
 		final String[] chunks; final String crc;
 		Runnable timeout;
 		int retryCount;
+		boolean retryPending;
 		ImageTransfer(int total, String crc) { chunks = new String[total]; this.crc = crc; }
 		int receivedCount() { int count = 0; for (String chunk : chunks) if (chunk != null) count++; return count; }
 	}
@@ -2482,7 +2484,9 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void scheduleIncomingImageRetry(String key, String sender, String imageId, ImageTransfer transfer) {
-		if (incomingImages.get(key) != transfer) return;
+		if (incomingImages.get(key) != transfer || transfer.retryPending) return;
+		if (transfer.timeout != null) handler.removeCallbacks(transfer.timeout);
+		transfer.retryPending = true;
 		if (transfer.retryCount >= 5) {
 			incomingImages.remove(key);
 			updateIncomingImageComposerLock();
@@ -2639,6 +2643,7 @@ public class MainActivity extends AppCompatActivity {
 			transfer.chunks[sequence] = fields[5];
 			updateIncomingImageProgress(sender, fields[1], transfer);
 			if (transfer.timeout != null) handler.removeCallbacks(transfer.timeout);
+			transfer.retryPending = false;
 			final ImageTransfer timedTransfer = transfer;
 			transfer.timeout = () -> scheduleIncomingImageRetry(key, sender, fields[1], timedTransfer);
 			handler.postDelayed(transfer.timeout, 4000L);
@@ -2919,8 +2924,13 @@ public class MainActivity extends AppCompatActivity {
 	private void handlePrivateImageNack(String sender, String wire) {
 		String[] parts = wire.split("\\|", 3);
 		if (parts.length < 2 || !parts[1].matches("[A-Fa-f0-9]{8}")) return;
-		List<String> packets = outgoingImagePackets.get(parts[1].toUpperCase(Locale.ROOT));
+		String imageId = parts[1].toUpperCase(Locale.ROOT);
+		List<String> packets = outgoingImagePackets.get(imageId);
 		if (packets == null || packets.isEmpty()) return;
+		// A NACK is accepted only from the actual destination of this image.
+		String[] firstPacket = packets.get(0).split("\\|", 4);
+		if (firstPacket.length < 2 || !firstPacket[1].equalsIgnoreCase(sender)) return;
+		if (!pendingImageRetries.add(imageId)) return;
 		List<String> retry = new ArrayList<>();
 		if (parts.length < 3 || parts[2].equals("*")) {
 			retry.addAll(packets);
@@ -2930,29 +2940,33 @@ public class MainActivity extends AppCompatActivity {
 					int sequence = Integer.parseInt(value);
 					if (sequence >= 0 && sequence < packets.size() && !retry.contains(packets.get(sequence)))
 						retry.add(packets.get(sequence));
-				} catch (NumberFormatException ignored) { return; }
+				} catch (NumberFormatException ignored) { pendingImageRetries.remove(imageId); return; }
 			}
 		}
-		if (retry.isEmpty()) return;
-		// Persist the retry notice in the sender's private conversation until replay finishes.
-		imageRetrySending = true;
-		imageRetryPartner = sender;
-		List<String> saved = loadPrivateMessages(sender);
-		saved.add(encodePrivateItemWithTimestamp("S",
-				UUID.randomUUID().toString().replace("-", "").substring(0, 8),
+		if (retry.isEmpty()) { pendingImageRetries.remove(imageId); return; }
+		// Give the receiving radio time to finish its NACK transmission and return to RX.
+		handler.postDelayed(() -> {
+			pendingImageRetries.remove(imageId);
+			if (imageSending) {
+				imageTransmitQueue.addAll(retry);
+				return;
+			}
+			imageRetrySending = true;
+			imageRetryPartner = sender;
+			List<String> saved = loadPrivateMessages(sender);
+			saved.add(encodePrivateItemWithTimestamp("S",
+					UUID.randomUUID().toString().replace("-", "").substring(0, 8),
 					"A kép hiányosan érkezett meg. A hiányzó képcsomagok újraküldése folyamatban.",
-				"received", null));
-		savePrivateMessages(sender, saved);
-		if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
-		if (imageSending) {
+					"received", null));
+			savePrivateMessages(sender, saved);
+			if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
+			imageTransmitQueue.clear();
 			imageTransmitQueue.addAll(retry);
-			return;
-		}
-		imageTransmitQueue.clear();		imageTransmitQueue.addAll(retry);
-		imageSending = true;
-		updateIncomingImageComposerLock();
-		stopListening();
-		continueImageTransmission();
+			imageSending = true;
+			updateIncomingImageComposerLock();
+			stopListening();
+			continueImageTransmission();
+		}, 1800L);
 	}
 	private void finishMissingImageRetry() {
 		if (!imageRetrySending || imageRetryPartner == null) return;
