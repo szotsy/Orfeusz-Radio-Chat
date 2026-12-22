@@ -2494,6 +2494,14 @@ public class MainActivity extends AppCompatActivity {
 	private void receiveCompactPrivateImageChunk(String sender, String wire) {
 		String[] fields=wire.split("\\|",7);
 		if(fields.length!=7||!fields[1].equalsIgnoreCase(callSign))return;
+		// A private image may be the first contact from this partner. Open the
+		// same private conversation used by normal ORMSG1 messages before handling
+		// image progress, so RF decode failures are not shown in the group timeline
+		// and the operator receives the usual private-channel switch reminder.
+		if (sender != null && !sender.trim().isEmpty()
+				&& (activePrivatePartner == null || !sender.equalsIgnoreCase(activePrivatePartner))) {
+				openPrivateChat(sender);
+		}
 		String legacy="ORIMG1|"+fields[2]+"|"+fields[3]+"|"+fields[4]+"|"+fields[5]+"|"+fields[6];
 		receivePrivateImageChunk(sender,legacy);
 	}
