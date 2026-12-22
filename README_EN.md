@@ -12,6 +12,10 @@ Orfeusz Radio Chat (OR) is a standalone Android application built on the audio m
 
 The following screenshots show the current application interface and its main features.
 
+**✨ On-device AI image enhancement – 5–10 seconds**
+
+After an image is received, Orfeusz enhances it using AI running locally on the receiving Android device, typically in **5–10 seconds**. Processing takes place on the phone: no internet connection is required, and the image is not sent to an external AI cloud service.
+
 | Messages and radio communication | Application interface |
 |---|---|
 | ![Message list and conversation view](docs/Screenshot_20261213_091939_Orfeusz%20Radio%20Chat.jpg) | ![Application interface](docs/Screenshot_20261213_091945_Orfeusz%20Radio%20Chat.jpg) |
@@ -29,6 +33,7 @@ The original Rattlegram provides the audio-frequency modem transmission. Orfeusz
 - **Background reception:** A foreground Android service keeps reception active when the app is not on screen. A persistent Android notification and microphone permission are required. Device battery optimization settings may affect operation.
 - **Message log:** Received and sent messages, sender callsigns and timestamps are displayed in an easy-to-read chat-bubble interface.
 - **Private chat:** Supports private conversations between two stations.
+- **On-device AI image enhancement:** received pictures are enhanced locally on the Android device using AI, typically in **5–10 seconds**, without an internet connection or external AI cloud service.
 - **Message delivery confirmation:** Private chats provide feedback when a message has arrived on the recipient's device.
 - **Ping:** Sends short radio test messages and indicates incoming pings.
 - **GPS position transmission:** The device's current coordinates can be sent manually over radio.
@@ -48,6 +53,7 @@ The original Rattlegram provides the audio-frequency modem transmission. Orfeusz
 |---|---|---|
 | Rattlegram audio modem | Yes | Yes, based on the original modem |
 | Radio text messaging | Yes | Yes |
+| On-device AI image enhancement | No | Yes, locally in 5–10 seconds |
 | Ping | Yes | Yes |
 | Message log and chat bubbles | Basic interface | Extended interface |
 | Private chat between two stations | No | Yes |
