@@ -3819,17 +3819,22 @@ public class MainActivity extends AppCompatActivity {
 			if (!partners.contains(activePrivatePartner)) closePrivateChat();
 			else refreshPrivateChat();
 		}
+		// Keep the encrypted external archive in sync with the deleted messages.
+		scheduleConversationArchiveSave();
 	}
 	private void deleteAllConversations() {
 		messages.clear();
-		SharedPreferences pref = getPreferences(Context.MODE_PRIVATE);
-		SharedPreferences.Editor editor = pref.edit();
 		SharedPreferences conversation = conversationPrefs();
 		SharedPreferences.Editor conversationEditor = conversation.edit();
 		for (String key : conversation.getAll().keySet()) if (key.matches("m[0-9]+") || key.startsWith("or_dm_")) conversationEditor.remove(key);
-		conversationEditor.remove("or_partners"); conversationEditor.apply();
-		partners.clear(); privateDrafts.clear();
+		conversationEditor.remove("or_partners");
+		conversationEditor.apply();
+		partners.clear();
+		privateDrafts.clear();
 		if (activePrivatePartner != null) refreshPrivateChat();
+		// Persist the empty conversation state locally and replace the old archive.
+		storeSettings();
+		scheduleConversationArchiveSave();
 	}
 
 	private boolean exitCleanupDone;
