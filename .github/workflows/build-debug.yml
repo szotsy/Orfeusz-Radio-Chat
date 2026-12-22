@@ -1,5 +1,5 @@
 name: Build Orfeusz debug APK
-# Rebuild after locking text transmission during outgoing and incoming image transfers.
+# Rebuild after image packet retry timing and retry-limit updates.
 
 on:
   push:
