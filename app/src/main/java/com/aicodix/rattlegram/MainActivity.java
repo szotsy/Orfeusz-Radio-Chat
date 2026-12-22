@@ -1661,6 +1661,10 @@ public class MainActivity extends AppCompatActivity {
 		archiveDebounceHandler.removeCallbacks(archiveSaveRunnable);
 		archiveDebounceHandler.postDelayed(archiveSaveRunnable, 1200L);
 	}
+	private void saveConversationArchiveImmediately() {
+		archiveDebounceHandler.removeCallbacks(archiveSaveRunnable);
+		archiveExecutor.execute(this::saveConversationArchive);
+	}
 
 	@Override
 	protected void onCreate(Bundle state) {
@@ -3819,8 +3823,8 @@ public class MainActivity extends AppCompatActivity {
 			if (!partners.contains(activePrivatePartner)) closePrivateChat();
 			else refreshPrivateChat();
 		}
-		// Keep the encrypted external archive in sync with the deleted messages.
-		scheduleConversationArchiveSave();
+		// Persist deletions to the encrypted external archive immediately.
+		saveConversationArchiveImmediately();
 	}
 	private void deleteAllConversations() {
 		messages.clear();
@@ -3832,9 +3836,9 @@ public class MainActivity extends AppCompatActivity {
 		partners.clear();
 		privateDrafts.clear();
 		if (activePrivatePartner != null) refreshPrivateChat();
-		// Persist the empty conversation state locally and replace the old archive.
+		// Persist the empty conversation state locally and replace the old archive immediately.
 		storeSettings();
-		scheduleConversationArchiveSave();
+		saveConversationArchiveImmediately();
 	}
 
 	private boolean exitCleanupDone;
