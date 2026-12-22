@@ -3054,6 +3054,9 @@ public class MainActivity extends AppCompatActivity {
 			gps.setColorFilter(getColor(R.color.or_green));
 			gps.setContentDescription("GPS-helyzet lekérése: " + name);
 			gps.setPadding(pad * 2, pad, pad * 2, pad);
+			boolean privateGpsAllowed = activePrivatePartner == null || activePrivatePartner.equalsIgnoreCase(name);
+			gps.setEnabled(privateGpsAllowed);
+			gps.setAlpha(privateGpsAllowed ? 1f : 0.3f);
 			gps.setOnClickListener(v -> requestPartnerLocation(name));
 			item.addView(gps, new LinearLayout.LayoutParams((int)(56 * getResources().getDisplayMetrics().density), (int)(54 * getResources().getDisplayMetrics().density)));
 			label.setOnClickListener(v -> {
@@ -3069,6 +3072,21 @@ public class MainActivity extends AppCompatActivity {
 	private void requestPartnerLocation(String partner) {
 		if (partner == null || partner.trim().isEmpty() || !ensureCallSign()) return;
 		String target = partner.trim().toUpperCase(Locale.ROOT);
+		if (activePrivatePartner != null) {
+			// In a private conversation, GPS requests must stay on the private
+			// control-message path and may target only the current conversation partner.
+			if (!activePrivatePartner.equalsIgnoreCase(target)) {
+				android.widget.Toast.makeText(this,
+						"Privát beszélgetésben csak " + activePrivatePartner + " helyzete kérhető le.",
+						android.widget.Toast.LENGTH_LONG).show();
+				return;
+			}
+			String id = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+			transmitRawPayload("ORMSG1|D|" + activePrivatePartner + "|" + id + "|ORCTRL1|GPS|P");
+			android.widget.Toast.makeText(this, "Privát GPS-helyzetkérés elküldve: " + activePrivatePartner,
+					android.widget.Toast.LENGTH_SHORT).show();
+			return;
+		}
 		android.widget.Toast.makeText(this, "GPS-helyzet lekérése: " + target, android.widget.Toast.LENGTH_SHORT).show();
 		getPreferences(Context.MODE_PRIVATE).edit()
 				.putString("or_pending_gps_request_target", target).apply();
