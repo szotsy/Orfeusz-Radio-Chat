@@ -61,6 +61,21 @@ jobs:
           echo "Source branch: $SOURCE_BRANCH"
           echo "Debug artifact digest: $ARTIFACT_DIGEST"
 
+      - name: Load versioned release notes
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          NOTES_FILE="docs/RELEASE_NOTES_${VERSION}.md"
+          test -s "$NOTES_FILE" || { echo "Missing release notes: $NOTES_FILE"; exit 1; }
+          {
+            echo "RELEASE_NOTES<<ORFEUSZ_RELEASE_NOTES_EOF"
+            cat "$NOTES_FILE"
+            echo
+            echo "ORFEUSZ_RELEASE_NOTES_EOF"
+          } >> "$GITHUB_ENV"
+          echo "Loaded release notes from $NOTES_FILE"
+
       - name: Checkout the exact approved debug source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -162,12 +177,7 @@ jobs:
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --target "$SOURCE_COMMIT" \
               --title "Orfeusz Radio Chat $VERSION" \
-              --notes "Stable release built from the exact source commit of the user-tested debug build.
-
-          Approved debug workflow run: #$DEBUG_RUN_ID
-          Source branch: $SOURCE_BRANCH
-          Source commit: $SOURCE_COMMIT
-          Debug artifact SHA-256: $DEBUG_ARTIFACT_DIGEST"
+              --notes "$RELEASE_NOTES"
           fi
           gh release upload "$TAG" "$APK" --clobber
           echo "Published $APK from approved debug run #$DEBUG_RUN_ID ($SOURCE_COMMIT)."
