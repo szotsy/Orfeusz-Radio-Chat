@@ -162,11 +162,12 @@ public class MainActivity extends AppCompatActivity {
 	private final ArrayDeque<String> deferredTransmitQueue = new ArrayDeque<>();
 	private final Map<String, ImageTransfer> incomingImages = new HashMap<>();
 	private final Map<String, List<String>> outgoingImagePackets = new HashMap<>();
-	private final Set<String> pendingImageRetries = new HashSet<>();
+	private final Set<String> pendingImageRetries = new LinkedHashSet<>();
 	private boolean imageSending;
 	private boolean imagePacketInFlight;
 	private boolean imageRetrySending;
 	private String imageRetryPartner;
+	private String imageRetryId;
 	private int imageTransmitSentCount;
 	private int imageTransmitTotal;
 	private String imageTransmitId;
@@ -2503,7 +2504,10 @@ public class MainActivity extends AppCompatActivity {
 		}
 		// "*" means every fragment arrived but the assembled JPEG failed CRC/validation.
 		transmitRawPayload("ORIMGNACK1|" + imageId + "|" + (missing.length() == 0 ? "*" : missing.toString()));
-		transfer.timeout = () -> scheduleIncomingImageRetry(key, sender, imageId, transfer);
+		transfer.timeout = () -> {
+			transfer.retryPending = false;
+			scheduleIncomingImageRetry(key, sender, imageId, transfer);
+		};
 		handler.postDelayed(transfer.timeout, 4000L);
 	}
 
@@ -2946,13 +2950,9 @@ public class MainActivity extends AppCompatActivity {
 		if (retry.isEmpty()) { pendingImageRetries.remove(imageId); return; }
 		// Give the receiving radio time to finish its NACK transmission and return to RX.
 		handler.postDelayed(() -> {
-			pendingImageRetries.remove(imageId);
-			if (imageSending) {
-				imageTransmitQueue.addAll(retry);
-				return;
-			}
 			imageRetrySending = true;
 			imageRetryPartner = sender;
+			imageRetryId = imageId;
 			List<String> saved = loadPrivateMessages(sender);
 			saved.add(encodePrivateItemWithTimestamp("S",
 					UUID.randomUUID().toString().replace("-", "").substring(0, 8),
@@ -2960,6 +2960,10 @@ public class MainActivity extends AppCompatActivity {
 					"received", null));
 			savePrivateMessages(sender, saved);
 			if (activePrivatePartner != null && sender.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat();
+			if (imageSending) {
+				imageTransmitQueue.addAll(retry);
+				return;
+			}
 			imageTransmitQueue.clear();
 			imageTransmitQueue.addAll(retry);
 			imageSending = true;
@@ -2982,6 +2986,8 @@ public class MainActivity extends AppCompatActivity {
 				"Hiányzó képcsomagok sikeresen újraküldve.", "sent", null));
 		savePrivateMessages(partner, saved);
 		imageRetrySending = false;
+		if (imageRetryId != null) pendingImageRetries.remove(imageRetryId);
+		imageRetryId = null;
 		imageRetryPartner = null;
 		if (activePrivatePartner != null && partner.equalsIgnoreCase(activePrivatePartner)) refreshPrivateChat(true, false);
 	}
@@ -2990,6 +2996,7 @@ public class MainActivity extends AppCompatActivity {
 		String[] parts = wire.split("\\|", 2);
 		if (parts.length != 2 || !parts[1].matches("[A-Fa-f0-9]{8}")) return;
 		outgoingImagePackets.remove(parts[1].toUpperCase(Locale.ROOT));
+		pendingImageRetries.remove(parts[1].toUpperCase(Locale.ROOT));
 		List<String> saved = loadPrivateMessages(sender);
 		for (int i = 0; i < saved.size(); i++) {
 			String[] item = saved.get(i).split("\\|", 6);
