@@ -23,6 +23,12 @@ Az alábbi képek az alkalmazás aktuális felületét és fő funkcióit mutatj
 
 A képek közvetlenül rádión keresztül is elküldhetők. Egy kép átvitele kedvező vételi viszonyok mellett körülbelül **1 perc**, a tényleges idő a vételi körülményektől függ. A rendszer ellenőrzi a kép adatcsomagjait, és ha valamelyik hiányzik, automatikusan csak a hiányzó csomagokat küldi újra. Így nem kell a teljes képet ismételten továbbítani.
 
+<details open><summary><strong>✨ Helyi AI-képfeljavítás – 5–10 másodperc</strong></summary>
+
+A beérkező képet az Orfeusz a fogadó Android-eszközön, helyben futó mesterséges intelligenciával **5–10 másodperc alatt feljavítja**. A feldolgozás közvetlenül a telefonon történik: **nem kell internetkapcsolat, és a kép nem kerül külső AI-felhőszolgáltatáshoz**.
+
+</details>
+
 | Átvitt képek minősége – példák | Átvitel az alkalmazásban |
 |---|---|
 | ![Első példa a rádión továbbított kép minőségére](docs/Example1.jpg) | ![Második példa a rádión továbbított kép minőségére](docs/Example2.jpg) |
@@ -43,7 +49,7 @@ Az eredeti Rattlegram biztosítja a hangfrekvenciás modemes átvitelt. Az Orfeu
 - **Háttérben történő vétel:** előtérben futó Android-szolgáltatás tartja aktívan a vételt akkor is, amikor az alkalmazás nincs a képernyőn. A működéshez állandó Android-értesítés és mikrofonengedély szükséges; a készülék energiatakarékossági beállításai befolyásolhatják.
 - **Üzenetnapló:** a vett és elküldött üzenetek, a feladó hívójele és az időpont áttekinthető, buborékos felületen jelenik meg.
 - **Privát chat:** lehetőség van két állomás közötti, privát beszélgetésre.
-- **Rádiós képküldés:** képek továbbítása közvetlenül rádión keresztül; egy kép átvitele körülbelül 1 perc, vételi viszonyoktól függően. A rendszer automatikusan újraküldi a hiányzó adatcsomagokat, nem a teljes képet.
+- **Rádiós képküldés és helyi AI-feljavítás:** a kép rádión érkezik meg (kedvező vételnél körülbelül 1 perc), majd a fogadó készülék saját AI-ja **5–10 másodperc alatt, helyben feljavítja**. A feldolgozáshoz nem kell internet, a kép nem kerül külső AI-szolgáltatáshoz. A hiányzó rádiós adatcsomagokat a rendszer automatikusan újraküldi.
 - **Üzenetkézbesítési visszaigazolás:** a privát chatben visszajelzés érkezik arról, hogy a címzett készülékére megérkezett az üzenet.
 - **Ping:** rövid rádiós tesztüzenet küldése és a beérkező pingek jelzése.
 - **GPS-pozíció küldése:** a saját aktuális koordináták kézzel, rádiós adatként továbbíthatók.
@@ -68,6 +74,7 @@ Az eredeti Rattlegram biztosítja a hangfrekvenciás modemes átvitelt. Az Orfeu
 | Két állomás közötti privát chat | Nem | Igen |
 | Üzenetkézbesítési visszaigazolás privát chatben | Nem | Igen |
 | Képek küldése rádión keresztül | Nem | Igen, hiányzó csomagok automatikus újraküldésével |
+| Beérkező képek helyi AI-feljavítása | Nem | ✓ 5–10 másodperc, közvetlenül az Android-eszközön |
 | Háttérvételi szolgáltatás | Nem része az eredeti alkalmazásnak | Igen |
 | GPS-pozíció küldése/fogadása | Nem | Igen |
 | Névvel ellátott partnerpontok exportja Organic Mapsbe | Nem | Igen |
