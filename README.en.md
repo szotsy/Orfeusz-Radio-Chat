@@ -16,6 +16,12 @@ Orfeusz Rattlegram (OR) is an independent Android application built on the audio
 
 Images can be sent directly over the radio. A picture takes approximately **one minute** to transfer under suitable reception conditions; actual time depends on the radio link. The app checks the image data packets and automatically retransmits only missing packets, rather than sending the entire image again.
 
+<details open><summary><strong>✨ On-device AI image enhancement – 5–10 seconds</strong></summary>
+
+When an image is received, Orfeusz enhances it using AI running **locally on the receiving Android device**, typically in **5–10 seconds**. Processing happens on the phone itself: **no internet connection is required, and the image is not sent to an external AI cloud service**.
+
+</details>
+
 | Received image quality – examples | | 
 |---|---|
 | ![Example image quality 1](docs/Example1.jpg) | ![Example image quality 2](docs/Example2.jpg) |
@@ -41,6 +47,7 @@ The original Rattlegram provides the audio-frequency modem transport. Orfeusz bu
 - **Background reception:** an Android foreground service keeps reception active while the app is not on screen. Android requires microphone permission and a persistent service notification; device power-management policies may affect operation.
 - **Message log:** received and transmitted messages, sender callsigns and timestamps are shown in a readable conversation-style interface.
 - **Radio image transmission:** send pictures directly over the radio. A transfer takes approximately one minute depending on reception conditions; only missing data packets are automatically retransmitted.
+- **On-device AI image enhancement:** received pictures are enhanced by AI running locally on the receiving Android device, typically in **5–10 seconds**. No internet connection or external AI cloud service is required.
 - **Ping:** send a short radio test message and receive incoming ping notifications.
 - **GPS position transmission:** manually send the device's current coordinates as radio data.
 - **Incoming position handling:** received coordinates are saved per callsign and displayed on the radar.
@@ -60,6 +67,7 @@ The original Rattlegram provides the audio-frequency modem transport. Orfeusz bu
 | Rattlegram audio modem | Yes | Yes, based on the original modem |
 | Radio text messaging | Yes | Yes |
 | Radio image transmission | No | Yes, with automatic retransmission of missing packets |
+| On-device AI image enhancement | No | Yes, locally in 5–10 seconds |
 | Ping | Yes | Yes |
 | Message log and conversation bubbles | Basic interface | Extended operator interface |
 | Background reception service | Not part of the original app | Yes |
