@@ -16,6 +16,8 @@ The following screenshots show the current application interface and its main fe
 
 After an image is received, Orfeusz enhances it using AI running locally on the receiving Android device, typically in **5–10 seconds**. Processing takes place on the phone: no internet connection is required, and the image is not sent to an external AI cloud service.
 
+**AI model:** GaterV3 Restore · **format:** ONNX · **precision:** FP32 (32-bit floating point) · **model author:** Philip Hofmann · **model licence:** CC BY 4.0. The GaterV3 architecture is MIT-licensed. [Model and release information](https://github.com/Phhofm/models/releases/tag/1xgaterv3_r_restore).
+
 | Messages and radio communication | Application interface |
 |---|---|
 | ![Message list and conversation view](docs/Screenshot_20261213_091939_Orfeusz%20Radio%20Chat.jpg) | ![Application interface](docs/Screenshot_20261213_091945_Orfeusz%20Radio%20Chat.jpg) |
