@@ -188,7 +188,6 @@ public class MainActivity extends AppCompatActivity {
 		final String[] chunks; final String crc;
 		Runnable timeout;
 		int retryCount;
-		boolean awaitingRetryResponse;
 		ImageTransfer(int total, String crc) { chunks = new String[total]; this.crc = crc; }
 		int receivedCount() { int count = 0; for (String chunk : chunks) if (chunk != null) count++; return count; }
 	}
@@ -2487,9 +2486,16 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void scheduleIncomingImageRetry(String key, String sender, String imageId, ImageTransfer transfer) {
-		if (incomingImages.get(key) != transfer || transfer.awaitingRetryResponse) return;
+		if (incomingImages.get(key) != transfer) return;
 		if (transfer.timeout != null) handler.removeCallbacks(transfer.timeout);
 		transfer.timeout = null;
+		if (transfer.retryCount >= 5) {
+			incomingImages.remove(key);
+			updateIncomingImageComposerLock();
+			markIncomingImageFailed(sender, imageId, transfer.receivedCount(), transfer.chunks.length);
+			return;
+		}
+		transfer.retryCount++;
 		StringBuilder missing = new StringBuilder();
 		for (int i = 0; i < transfer.chunks.length; i++) {
 			if (transfer.chunks[i] == null) {
@@ -2497,11 +2503,12 @@ public class MainActivity extends AppCompatActivity {
 				missing.append(i);
 			}
 		}
-		// Send exactly one missing-fragment request for this image transfer.
-		// Then wait for the sender's retransmission without another NACK timer.
-		transfer.retryCount = 1;
-		transfer.awaitingRetryResponse = true;
+		// Request missing fragments after five seconds of receive inactivity.
+		// Re-arm the timer so another request is possible only after the sender's
+		// retransmission burst has also gone quiet for five seconds.
 		transmitRawPayload("ORIMGNACK1|" + imageId + "|" + (missing.length() == 0 ? "*" : missing.toString()));
+		transfer.timeout = () -> scheduleIncomingImageRetry(key, sender, imageId, transfer);
+		handler.postDelayed(transfer.timeout, 5000L);
 	}
 
 	private boolean isIncomingImageTransferActive() {
@@ -2640,27 +2647,19 @@ public class MainActivity extends AppCompatActivity {
 			transfer.chunks[sequence] = fields[5];
 			updateIncomingImageProgress(sender, fields[1], transfer);
 			if (transfer.timeout != null) handler.removeCallbacks(transfer.timeout);
-			transfer.timeout = null;
-			// After requesting missing fragments, wait for that retransmission burst.
-			// Do not arm another NACK timer while the requested fragments arrive.
-			if (!transfer.awaitingRetryResponse) {
-				final ImageTransfer timedTransfer = transfer;
-				transfer.timeout = () -> scheduleIncomingImageRetry(key, sender, fields[1], timedTransfer);
-				handler.postDelayed(transfer.timeout, 5000L);
-			}
+			// Every received fragment restarts the inactivity timer. A new NACK
+			// is sent only after another full five seconds without any fragment.
+			final ImageTransfer timedTransfer = transfer;
+			transfer.timeout = () -> scheduleIncomingImageRetry(key, sender, fields[1], timedTransfer);
+			handler.postDelayed(transfer.timeout, 5000L);
 			for (String chunk : transfer.chunks) if (chunk == null) return;
 			StringBuilder joined = new StringBuilder(); for (String chunk : transfer.chunks) joined.append(chunk);
 			byte[] jpeg = android.util.Base64.decode(joined.toString(), android.util.Base64.DEFAULT);
 			CRC32 crc = new CRC32(); crc.update(jpeg);
 			if (!String.format(Locale.US, "%08X", crc.getValue()).equalsIgnoreCase(transfer.crc)
 					|| jpeg.length < 100 || jpeg.length > 4500 || jpeg[0] != (byte)0xFF || jpeg[1] != (byte)0xD8) {
-				// A failed first assembly may request one clean replay. If that replay
-				// has already arrived, do not start another automatic request cycle.
-				if (transfer.awaitingRetryResponse) {
-					incomingImages.remove(key);
-					updateIncomingImageComposerLock();
-					markIncomingImageFailed(sender, fields[1], transfer.receivedCount(), transfer.chunks.length);
-				} else scheduleIncomingImageRetry(key, sender, fields[1], transfer);
+				// CRC/decode corruption is treated like a missing-fragment condition.
+				scheduleIncomingImageRetry(key, sender, fields[1], transfer);
 				return;
 			}
 			String body = PRIVATE_IMAGE_PREFIX + android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
