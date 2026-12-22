@@ -27,6 +27,8 @@ A képek közvetlenül rádión keresztül is elküldhetők. Egy kép átvitele 
 
 A beérkező képet az Orfeusz a fogadó Android-eszközön, helyben futó mesterséges intelligenciával **5–10 másodperc alatt feljavítja**. A feldolgozás közvetlenül a telefonon történik: **nem kell internetkapcsolat, és a kép nem kerül külső AI-felhőszolgáltatáshoz**.
 
+**AI-modell:** GaterV3 Restore · **formátum:** ONNX · **pontosság:** FP32 (32 bites lebegőpontos) · **modell szerzője:** Philip Hofmann · **modelllicenc:** CC BY 4.0. A GaterV3 architektúra MIT-licencű. [Modell és kiadási információk](https://github.com/Phhofm/models/releases/tag/1xgaterv3_r_restore).
+
 </details>
 
 | Átvitt képek minősége – példák | Átvitel az alkalmazásban |
