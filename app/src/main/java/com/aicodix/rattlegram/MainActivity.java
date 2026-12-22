@@ -1504,6 +1504,29 @@ public class MainActivity extends AppCompatActivity {
 					else if (value instanceof Set) { out.writeByte(6); Set<?> set=(Set<?>)value; out.writeInt(set.size()); for(Object item:set) out.writeUTF(String.valueOf(item)); }
 					else { out.writeByte(0); }
 				}
+				// Include completed AI-enhanced image files in the encrypted archive.
+				Map<String,?> aiEntries = aiImagePrefs().getAll();
+				List<Map.Entry<String,File>> archivedImages = new ArrayList<>();
+				for (Map.Entry<String,?> entry : aiEntries.entrySet()) {
+					if (!entry.getKey().startsWith("file_") || !(entry.getValue() instanceof String)) continue;
+					String imageKey = entry.getKey().substring(5);
+					if (!imageKey.matches("[a-fA-F0-9]{64}")) continue;
+					File imageFile = new File((String)entry.getValue());
+					if (imageFile.isFile() && imageFile.length() > 0L && imageFile.length() <= 10L * 1024L * 1024L)
+						archivedImages.add(new AbstractMap.SimpleImmutableEntry<>(imageKey, imageFile));
+				}
+				out.writeInt(archivedImages.size());
+				for (Map.Entry<String,File> image : archivedImages) {
+					byte[] imageBytes = new byte[(int)image.getValue().length()];
+					try (InputStream imageIn = new java.io.FileInputStream(image.getValue())) {
+						int offset = 0, count;
+						while (offset < imageBytes.length && (count = imageIn.read(imageBytes, offset, imageBytes.length - offset)) > 0) offset += count;
+						if (offset != imageBytes.length) throw new IllegalStateException("AI image changed during archive");
+					}
+					out.writeUTF(image.getKey());
+					out.writeInt(imageBytes.length);
+					out.write(imageBytes);
+				}
 			}
 			byte[] salt = new byte[16], nonce = new byte[12];
 			java.security.SecureRandom random = new java.security.SecureRandom(); random.nextBytes(salt); random.nextBytes(nonce);
@@ -1513,7 +1536,7 @@ public class MainActivity extends AppCompatActivity {
 			byte[] encrypted = cipher.doFinal(plainBytes.toByteArray());
 			ByteArrayOutputStream fileBytes = new ByteArrayOutputStream();
 			try (DataOutputStream out = new DataOutputStream(fileBytes)) {
-				out.write(new byte[]{'O','R','C','H'}); out.writeInt(1); out.write(archiveCallSignHash(owner)); out.write(salt); out.write(nonce); out.writeInt(encrypted.length); out.write(encrypted);
+				out.write(new byte[]{'O','R','C','H'}); out.writeInt(2); out.write(archiveCallSignHash(owner)); out.write(salt); out.write(nonce); out.writeInt(encrypted.length); out.write(encrypted);
 			}
 			ContentResolver resolver = getContentResolver();
 			Uri existing = findArchiveFile(tree);
@@ -1539,7 +1562,8 @@ public class MainActivity extends AppCompatActivity {
 			}
 			try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
 				byte[] magic=new byte[4]; in.readFully(magic);
-				if (magic[0]!='O'||magic[1]!='R'||magic[2]!='C'||magic[3]!='H'||in.readInt()!=1) return;
+				int archiveVersion = in.readInt();
+				if (magic[0]!='O'||magic[1]!='R'||magic[2]!='C'||magic[3]!='H'||(archiveVersion!=1 && archiveVersion!=2)) return;
 				byte[] hash=new byte[32]; in.readFully(hash);
 				if (!MessageDigest.isEqual(hash, archiveCallSignHash(owner))) {
 					new AlertDialog.Builder(this, R.style.Theme_AlertDialog).setTitle("Másik hívójel").setMessage("A mentés másik hívójelhez tartozik, ezért nem állítható vissza.").setPositiveButton("Rendben", null).show(); return;
@@ -1563,6 +1587,27 @@ public class MainActivity extends AppCompatActivity {
 							case 6: int size=data.readInt(); if(size<0||size>10000)return; Set<String> set=new LinkedHashSet<>(); for(int j=0;j<size;j++)set.add(data.readUTF()); edit.putStringSet(key,set); break;
 							default: break;
 						}
+					}
+					if (archiveVersion >= 2) {
+						int imageCount = data.readInt();
+						if (imageCount < 0 || imageCount > 1000) return;
+						File imageDirectory = new File(getFilesDir(), "ai_images");
+						if (!imageDirectory.exists() && !imageDirectory.mkdirs()) throw new IllegalStateException("Cannot restore AI image directory");
+						SharedPreferences.Editor aiEdit = aiImagePrefs().edit();
+						for (int i = 0; i < imageCount; i++) {
+							String imageKey = data.readUTF();
+							int imageLength = data.readInt();
+							if (!imageKey.matches("[a-fA-F0-9]{64}") || imageLength < 1 || imageLength > 10 * 1024 * 1024) return;
+							byte[] imageBytes = new byte[imageLength];
+							data.readFully(imageBytes);
+							File imageFile = new File(imageDirectory, imageKey + ".jpg");
+						try (OutputStream imageOut = new java.io.FileOutputStream(imageFile)) {
+							imageOut.write(imageBytes);
+							imageOut.flush();
+						}
+						aiEdit.putString("file_" + imageKey, imageFile.getAbsolutePath()).putString("state_" + imageKey, "done");
+					}
+					aiEdit.apply();
 					}
 				}
 				edit.putString(ARCHIVE_URI_KEY, tree.toString()).apply();
