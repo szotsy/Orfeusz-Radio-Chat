@@ -2525,7 +2525,7 @@ public class MainActivity extends AppCompatActivity {
 		// "*" means every fragment arrived but the assembled JPEG failed CRC/validation.
 		transmitRawPayload("ORIMGNACK1|" + imageId + "|" + (missing.length() == 0 ? "*" : missing.toString()));
 		transfer.timeout = () -> scheduleIncomingImageRetry(key, sender, imageId, transfer);
-		handler.postDelayed(transfer.timeout, 8000L);
+		handler.postDelayed(transfer.timeout, 10000L);
 	}
 
 	private boolean isIncomingImageTransferActive() {
