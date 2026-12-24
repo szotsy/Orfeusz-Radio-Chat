@@ -16,10 +16,10 @@ HEADINGS = {
     "ru": ("🇷🇺", "Русский"),
 }
 INTRO = {
-    "hu": "A változások az előző stabil kiadás óta kerültek be.",
-    "en": "These changes have been included since the previous stable release.",
-    "de": "Diese Änderungen wurden seit der letzten stabilen Version aufgenommen.",
-    "ru": "Эти изменения вошли в выпуск после предыдущей стабильной версии.",
+    "hu": "Az előző stabil kiadás ({previous}) óta bekerült fejlesztések összefoglalója.",
+    "en": "Summary of changes included since the previous stable release ({previous}).",
+    "de": "Zusammenfassung der Änderungen seit der letzten stabilen Version ({previous}).",
+    "ru": "Сводка изменений после предыдущего стабильного выпуска ({previous}).",
 }
 COMPARE = {
     "hu": "Részletes változáslista a GitHubon",
@@ -198,8 +198,17 @@ def main() -> None:
         check=True, text=True, stdout=subprocess.PIPE,
     )
     subjects = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    # Keep release-pipeline maintenance out of user-facing product notes.
+    subjects = [
+        title for title in subjects
+        if not re.search(
+            r"(release notes generator|release workflow|release pipeline|version code|build automation)",
+            title,
+            re.IGNORECASE,
+        )
+    ]
     if not subjects:
-        raise SystemExit("No commits found between the previous stable release and the selected DEBUG source.")
+        raise SystemExit("No user-facing changes found between the previous stable release and the selected DEBUG source.")
 
     if args.project == "radio-chat":
         catalog = RADIO_CHAT_TEXT
@@ -226,14 +235,17 @@ def main() -> None:
     for lang in LANGUAGES:
         flag, label = HEADINGS[lang]
         intro = INTRO[lang].replace("{previous}", previous)
+        count_text = {
+            "hu": f"{len(subjects)} alkalmazásváltozást foglal össze.",
+            "en": f"It covers {len(subjects)} application changes.",
+            "de": f"Sie umfasst {len(subjects)} Änderungen an der Anwendung.",
+            "ru": f"Включает {len(subjects)} изменений приложения.",
+        }[lang]
         lines.extend([
             "<details>",
             f"<summary><strong>{flag} {label}</strong></summary>",
             "",
-            f"<p><strong>{version}</strong> — {intro} {len(subjects)} commit változásait foglalja össze.</p>" if lang == "hu" else
-            f"<p><strong>{version}</strong> — {intro} Summary of {len(subjects)} commits.</p>" if lang == "en" else
-            f"<p><strong>{version}</strong> — {intro} Zusammenfassung von {len(subjects)} Commits.</p>" if lang == "de" else
-            f"<p><strong>{version}</strong> — {intro} Сводка {len(subjects)} коммитов.</p>",
+            f"<p><strong>{version}</strong> — {intro} {count_text}</p>",
             "<ul>",
         ])
         for category in used:
