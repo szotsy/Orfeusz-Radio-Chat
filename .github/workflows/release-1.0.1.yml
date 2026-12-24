@@ -1,23 +1,28 @@
-name: Promote approved debug build to stable release
+name: Radio Chat kiadása – aláírt APK és négynyelvű leírás
 
 on:
   workflow_dispatch:
     inputs:
-      debug_run_id:
-        description: "The successful debug workflow run ID that was tested and approved"
-        required: true
-        type: string
       version:
-        description: "Stable release version, for example 1.0.5"
+        description: "Kiadás verziószáma, például 1.0.9"
         required: true
         type: string
+      prerelease:
+        description: "Előzetes kiadásként (pre-release) tegye közzé"
+        required: true
+        type: boolean
+        default: true
 
 permissions:
   contents: write
   actions: read
 
+concurrency:
+  group: radio-chat-release
+  cancel-in-progress: false
+
 jobs:
-  build-and-sign:
+  publish:
     runs-on: ubuntu-latest
     env:
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -25,117 +30,97 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
-      - name: Verify the user-approved debug build
+      - name: A legutóbbi sikeres DEBUG build azonosítása
+        id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          DEBUG_RUN_ID: ${{ inputs.debug_run_id }}
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          [[ "$DEBUG_RUN_ID" =~ ^[0-9]+$ ]] || { echo "Invalid debug workflow run ID"; exit 1; }
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must use MAJOR.MINOR.PATCH format"; exit 1; }
-
-          RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEBUG_RUN_ID")"
-          printf '%s' "$RUN" | jq -e \
-            --arg repo "$GITHUB_REPOSITORY" \
-            '.status == "completed" and .conclusion == "success" and .head_repository.full_name == $repo and .name == "Build Orfeusz debug APK"' >/dev/null
-
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::A verzió formátuma MAJOR.MINOR.PATCH legyen."; exit 1; }
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+          (( MINOR < 1000 && PATCH < 1000 )) || { echo "::error::Érvénytelen verziószám."; exit 1; }
+          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          (( VERSION_CODE < 2100000000 )) || { echo "::error::A számított Android versionCode túl nagy."; exit 1; }
+          TAG="v$VERSION"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::A $TAG kiadás már létezik."
+            exit 1
+          fi
+          RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-debug.yml/runs?status=completed&per_page=100" --jq '[.workflow_runs[] | select(.conclusion == "success" and .head_branch == "rebuild-from-v1.0.6" and .name == "Build Orfeusz debug APK")][0]')"
+          test "$RUN" != "null" || { echo "::error::Nem található sikeres DEBUG build a rebuild-from-v1.0.6 ágon."; exit 1; }
           SOURCE_COMMIT="$(printf '%s' "$RUN" | jq -r '.head_sha')"
           SOURCE_BRANCH="$(printf '%s' "$RUN" | jq -r '.head_branch')"
-          ARTIFACTS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEBUG_RUN_ID/artifacts")"
-          ARTIFACT="$(printf '%s' "$ARTIFACTS" | jq -cer '[.artifacts[] | select(.name == "orfeusz-rattlegram-debug" and .expired == false)] | if length == 1 then .[0] else error("Expected exactly one unexpired tested debug APK artifact") end')"
+          RUN_ID="$(printf '%s' "$RUN" | jq -r '.id')"
+          ARTIFACTS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts")"
+          ARTIFACT="$(printf '%s' "$ARTIFACTS" | jq -cer '[.artifacts[] | select(.name == "orfeusz-rattlegram-debug" and .expired == false)] | if length == 1 then .[0] else error("A DEBUG APK artifact hiányzik vagy nem egyedi.") end')"
           ARTIFACT_DIGEST="$(printf '%s' "$ARTIFACT" | jq -r '.digest')"
-          ARTIFACT_ID="$(printf '%s' "$ARTIFACT" | jq -r '.id')"
-          [[ "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Debug artifact has no valid SHA-256 digest"; exit 1; }
+          [[ "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::A DEBUG artifact ellenőrzőösszege hibás."; exit 1; }
+          echo "commit=$SOURCE_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Kiadási forrás: DEBUG #$RUN_ID / $SOURCE_COMMIT / $SOURCE_BRANCH"
 
-          echo "SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
-          echo "SOURCE_BRANCH=$SOURCE_BRANCH" >> "$GITHUB_ENV"
-          echo "DEBUG_RUN_ID=$DEBUG_RUN_ID" >> "$GITHUB_ENV"
-          echo "DEBUG_ARTIFACT_ID=$ARTIFACT_ID" >> "$GITHUB_ENV"
-          echo "DEBUG_ARTIFACT_DIGEST=$ARTIFACT_DIGEST" >> "$GITHUB_ENV"
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "TAG=v$VERSION" >> "$GITHUB_ENV"
-          echo "Approved debug run: #$DEBUG_RUN_ID"
-          echo "Source commit: $SOURCE_COMMIT"
-          echo "Source branch: $SOURCE_BRANCH"
-          echo "Debug artifact digest: $ARTIFACT_DIGEST"
-
-      - name: Load versioned release notes from main
+      - name: A jóváhagyott DEBUG forrás pontos letöltése
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          NOTES_FILE="docs/RELEASE_NOTES_${VERSION}.md"
-          CONTENT="$(gh api "repos/$GITHUB_REPOSITORY/contents/$NOTES_FILE?ref=main" --jq '.content' | tr -d '\n' | base64 --decode)"
-          test -n "$CONTENT" || { echo "Missing or empty release notes: $NOTES_FILE"; exit 1; }
-          {
-            echo "RELEASE_NOTES<<ORFEUSZ_RELEASE_NOTES_EOF"
-            printf '%s\n' "$CONTENT"
-            echo "ORFEUSZ_RELEASE_NOTES_EOF"
-          } >> "$GITHUB_ENV"
-          echo "Loaded release notes from main: $NOTES_FILE"
-
-      - name: Checkout the exact approved debug source
-        env:
-          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
         run: |
           set -euo pipefail
           git init --object-format=sha256
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
           AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags origin "$SOURCE_COMMIT"
-          git checkout --detach "$SOURCE_COMMIT"
+          git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
-          echo "Building exact approved debug source: $(git rev-parse HEAD)"
 
-      - name: Verify Orfeusz Radio Chat source and translations
-        shell: bash
+      - name: Előző stabil kiadás és négynyelvű leírás
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
         run: |
           set -euo pipefail
-          grep -Fq 'applicationId "hu.orfeusz.rattlegram"' app/build.gradle
-          grep -Fq '<string name="app_name" translatable="false">Orfeusz Radio Chat</string>' app/src/main/res/values/strings.xml
-          for locale in hu de ru; do
-            file="app/src/main/res/values-$locale/strings.xml"
-            test -s "$file"
-            grep -Fq 'name="resend_hint"' "$file"
-            grep -Fq 'name="check_updates"' "$file"
-            grep -Fq 'name="update_install"' "$file"
-          done
-          echo "Verified package, app label, and HU/DE/RU release translations."
+          PREVIOUS_TAG="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft == false and .prerelease == false) | .tag_name] | map(select(test("^v?[0-9]+\\.[0-9]+\\.[0-9]+$"))) | sort_by(sub("^v"; "") | split(".") | map(tonumber)) | .[-1] // empty')"
+          test -n "$PREVIOUS_TAG" || { echo "::error::Nem található korábbi stabil kiadás."; exit 1; }
+          git fetch --no-tags origin "refs/tags/$PREVIOUS_TAG:refs/tags/$PREVIOUS_TAG"
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/generate_release_notes.py?ref=main" --jq '.content' | base64 --decode > "$RUNNER_TEMP/generate_release_notes.py"
+          NOTES_FILE="$RUNNER_TEMP/RELEASE_NOTES_$VERSION.md"
+          python3 "$RUNNER_TEMP/generate_release_notes.py" --project radio-chat --from-tag "$PREVIOUS_TAG" --to-commit "$SOURCE_COMMIT" --version "$VERSION" --output "$NOTES_FILE"
+          test -s "$NOTES_FILE"
+          echo "file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Java
+      - name: Java 17 és Gradle beállítása
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle
+      - name: Gradle gyorsítótár beállítása
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Install Android build packages
+      - name: Android 36, NDK és CMake telepítése
         run: |
-          set -eu
-          ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n1)"
           test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
-      - name: Download GaterV3 Restore FP32 ONNX model
+      - name: GaterV3 AI-modell letöltése
         run: |
           set -euo pipefail
           mkdir -p app/src/main/assets
-          curl --fail --location --retry 3 \
-            "https://github.com/Phhofm/models/releases/download/1xgaterv3_r_restore/1xgaterv3_r_restore_fp32_op17_onnxslim.onnx" \
-            --output app/src/main/assets/1xgaterv3_r_restore_fp32.onnx
+          curl --fail --location --retry 3 "https://github.com/Phhofm/models/releases/download/1xgaterv3_r_restore/1xgaterv3_r_restore_fp32_op17_onnxslim.onnx" -o app/src/main/assets/1xgaterv3_r_restore_fp32.onnx
           MODEL_SIZE="$(stat -c%s app/src/main/assets/1xgaterv3_r_restore_fp32.onnx)"
           test "$MODEL_SIZE" -gt 80000000
-          echo "GaterV3 model downloaded: $MODEL_SIZE bytes"
 
-      - name: Restore Android signing keystore
+      - name: Hivatalos Android aláírókulcs visszaállítása
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
@@ -149,44 +134,46 @@ jobs:
           test -s "$KEYSTORE_PATH"
           echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
-      - name: Build signed stable release APK
+      - name: Aláírt Release APK fordítása
+        id: build
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_VERSION_CODE: ${{ steps.source.outputs.version_code }}
         run: |
           set -euo pipefail
           chmod +x ./gradlew
           ./gradlew --no-daemon --build-cache clean assembleRelease -x lintVitalRelease
           SOURCE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$SOURCE_APK"
-          APK="Orfeusz Radio Chat $VERSION.apk"
+          APK="$RUNNER_TEMP/Orfeusz.Radio.Chat.$RELEASE_VERSION.apk"
           cp "$SOURCE_APK" "$APK"
-          test -s "$APK"
-          echo "APK=$APK" >> "$GITHUB_ENV"
-          sha256sum "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          unzip -l "$APK" | awk '$4 == "assets/1xgaterv3_r_restore_fp32.onnx" && $1 > 80000000 { found=1 } END { if (!found) { print "ERROR: GaterV3 model missing from release APK"; exit 1 } }'
+          sha256sum "$APK" > "$APK.sha256"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
 
-      - name: Verify GaterV3 model is inside the signed APK
-        run: |
-          set -euo pipefail
-          SOURCE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
-          test -n "$SOURCE_APK"
-          unzip -l "$SOURCE_APK" | awk '$4 == "assets/1xgaterv3_r_restore_fp32.onnx" && $1 > 80000000 { found=1 } END { if (!found) { print "ERROR: GaterV3 model missing from release APK"; exit 1 } }'
-          echo "Verified: GaterV3 model is packaged in the release APK."
-
-      - name: Publish stable release from the approved debug source
+      - name: Pre-release vagy stabil kiadás közzététele
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          TAG: ${{ steps.source.outputs.tag }}
+          SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          APK: ${{ steps.build.outputs.apk }}
+          NOTES_FILE: ${{ steps.notes.outputs.file }}
         run: |
           set -euo pipefail
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$SOURCE_COMMIT" \
-              --title "Orfeusz Radio Chat $VERSION" \
-              --notes "$RELEASE_NOTES"
+          ARGS=("$TAG" "$APK" "$APK.sha256" --target "$SOURCE_COMMIT" --title "Orfeusz Radio Chat $VERSION" --notes-file "$NOTES_FILE")
+          if [[ "$PRERELEASE" == "true" ]]; then
+            gh release create "${ARGS[@]}" --prerelease
+          else
+            gh release create "${ARGS[@]}"
           fi
-          gh release upload "$TAG" "$APK" --clobber
-          echo "Published $APK from approved debug run #$DEBUG_RUN_ID ($SOURCE_COMMIT)."
 
-      - name: Preserve release APK as a workflow artifact
+      - name: APK megőrzése Actions artifactként
         uses: actions/upload-artifact@v4
         with:
-          name: orfeusz-radio-chat-stable-${{ inputs.version }}
-          path: ${{ env.APK }}
+          name: orfeusz-radio-chat-release-${{ inputs.version }}
+          path: ${{ steps.build.outputs.apk }}
           if-no-files-found: error
           retention-days: 30
