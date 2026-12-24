@@ -202,7 +202,7 @@ def main() -> None:
     subjects = [
         title for title in subjects
         if not re.search(
-            r"(release notes generator|release workflow|release pipeline|version code|build automation)",
+            r"(release notes generator|release workflow|release pipeline|version\\s*code|versioncode|build automation)",
             title,
             re.IGNORECASE,
         )
