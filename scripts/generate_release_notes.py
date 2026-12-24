@@ -17,10 +17,10 @@ HEADINGS = {
     "ru": ("🇷🇺", "Русский"),
 }
 INTRO = {
-    "hu": "Az előző stabil kiadás ({previous}) óta bekerült fejlesztések összefoglalója.",
-    "en": "Summary of changes included since the previous stable release ({previous}).",
-    "de": "Zusammenfassung der Änderungen seit der letzten stabilen Version ({previous}).",
-    "ru": "Сводка изменений после предыдущего стабильного выпуска ({previous}).",
+    "hu": "Az előző stabil kiadás ({previous}) óta bekerült fejlesztések:",
+    "en": "Changes included since the previous stable release ({previous}):",
+    "de": "Änderungen seit der letzten stabilen Version ({previous}):",
+    "ru": "Изменения после предыдущего стабильного выпуска ({previous}):",
 }
 COMPARE = {
     "hu": "Részletes változáslista a GitHubon",
