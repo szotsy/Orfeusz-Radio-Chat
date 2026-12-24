@@ -145,7 +145,8 @@ jobs:
           ./gradlew --no-daemon --build-cache clean assembleRelease -x lintVitalRelease
           SOURCE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$SOURCE_APK"
-          APK="$RUNNER_TEMP/Orfeusz.Radio.Chat.$RELEASE_VERSION.apk"
+          mkdir -p release
+          APK="release/Orfeusz.Radio.Chat.$RELEASE_VERSION.apk"
           cp "$SOURCE_APK" "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           unzip -l "$APK" | awk '$4 == "assets/1xgaterv3_r_restore_fp32.onnx" && $1 > 80000000 { found=1 } END { if (!found) { print "ERROR: GaterV3 model missing from release APK"; exit 1 } }'
