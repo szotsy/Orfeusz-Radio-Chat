@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -225,10 +226,11 @@ def main() -> None:
 
     previous = html.escape(args.from_tag)
     version = html.escape(args.version)
-    compare_url = (
-        f"https://github.com/{subprocess.check_output(['git', 'config', '--get', 'remote.origin.url'], text=True).strip().rstrip('.git').split(':')[-1].split('github.com/')[-1]}"
-        f"/compare/{args.from_tag}...{args.to_commit}"
-    )
+    repository = os.environ.get("GITHUB_REPOSITORY")
+    if not repository:
+        origin = subprocess.check_output(["git", "config", "--get", "remote.origin.url"], text=True).strip()
+        repository = origin.removesuffix(".git").rsplit("github.com/", 1)[-1].replace(":", "/")
+    compare_url = f"https://github.com/{repository}/compare/{args.from_tag}...{args.to_commit}"
     compare_url = html.escape(compare_url, quote=True)
 
     lines = []
