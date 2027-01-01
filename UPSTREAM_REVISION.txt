@@ -1,4 +1,6 @@
 Repository: https://github.com/aicodix/rattlegram
 Branch: master
-Commit: c850991f74970b382790d87565388adadb3ea95a
-Imported: 2026-12-06T10:57:21Z
+Reviewed revision: ad0b092a516e2ba76b6483259c609789c532b102
+Release: v1.20
+Reviewed: 2027-01-01
+Integration: ARM64 modem reception improvements verified in Orfeusz source; Orfeusz-specific JNI, quality reporting and PRNG behavior retained.
