@@ -387,7 +387,7 @@ public class MainActivity extends AppCompatActivity {
 					} catch (NumberFormatException ignored) { }
 				} else imageStatusText = imageFailed ? "Kép fogadása sikertelen" : "Kép érkezik…";
 			}
-			String aiImageState = (!outgoing && aiImageId != null) ? getAiImageState(sender, aiImageId) : "";
+			String aiImageState = aiImageId != null ? getAiImageState(sender, aiImageId) : "";
 			if ("processing".equals(aiImageState)) imageStatusText = "AI-képjavítás folyamatban…";
 			else if ("done".equals(aiImageState)) imageStatusText = "✓ AI-képjavítás kész";
 			else if ("failed".equals(aiImageState)) imageStatusText = "AI-képjavítás nem sikerült · eredeti kép";
@@ -2445,6 +2445,8 @@ public class MainActivity extends AppCompatActivity {
 				finishMissingImageRetry();
 			} else {
 				updateOutgoingImageProgress(true);
+				// Enhance the sender's local copy only after every radio packet is sent.
+				startAiImageEnhancement(imageTransmitPartner, imageTransmitId);
 			}
 			imageSending = false;
 			updateIncomingImageComposerLock();
